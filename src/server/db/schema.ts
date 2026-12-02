@@ -167,6 +167,8 @@ export const combinations = sqliteTable("combinations", {
   judgeManualBy: text("judge_manual_by"),
   judgeManualAt: text("judge_manual_at"),
   targetCpa: integer("target_cpa"),
+  emotionRelayAi: text("emotion_relay_ai"),
+  emotionRelayAiAt: text("emotion_relay_ai_at"),
   generationVersionId: text("generation_version_id"),
   searchText: text("search_text"),
   embeddingModel: text("embedding_model"),

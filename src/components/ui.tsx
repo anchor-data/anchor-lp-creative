@@ -101,7 +101,7 @@ export function MediaBadge({ media }: { media: string }) {
   return <Chip>{mediaLabel(media)}</Chip>;
 }
 
-export function StatTile({ label, value, note }: { label: string; value: string; note?: string }) {
+export function StatTile({ label, value, note, target }: { label: string; value: string; note?: string; target?: string | null }) {
   return (
     <div className="bg-white border border-line px-4 py-3 min-w-0">
       <p className="text-xs text-ink-3 truncate">
@@ -109,6 +109,7 @@ export function StatTile({ label, value, note }: { label: string; value: string;
         {note ? <span className="ml-1">（{note}）</span> : null}
       </p>
       <p className="text-2xl font-bold mt-1 truncate">{value}</p>
+      {target !== undefined ? <p className="text-[11px] text-ink-4 mt-0.5 truncate">{target ? `目標 ${target}` : "目標 未設定"}</p> : null}
     </div>
   );
 }

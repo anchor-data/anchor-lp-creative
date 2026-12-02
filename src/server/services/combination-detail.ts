@@ -35,6 +35,7 @@ export interface Totals {
   cpa: number | null;
   mcvr: number | null;
   cv: number | null;
+  mcv: number | null;
   fsver: number | null;
   oar: number | null;
   pv: number | null;
@@ -73,6 +74,9 @@ export interface CombinationDetail {
   basis: JudgeBasis | null;
   criteria: CategoryCriteria | null;
   totals: Totals;
+  /** 記事全体（同じ記事LPの全クリエイティブ合計）の配信金額 */
+  articleSpend: number | null;
+  emotionRelay: { ai: string | null; aiAt: string | null };
   market: { estSpend: number | null; deliveryDays: number | null; views: number | null; snapshotDate: string } | null;
   tags: { type: string; name: string }[];
   memos: { id: string; kind: "win" | "next" | "miss"; body: string; author: string; createdAt: string }[];
@@ -102,7 +106,7 @@ async function sbTotals(versionId: string, creativeId: string, media: string): P
   const spend = num(r.spend), cv = num(r.cv), mcv = num(r.mcv), pv = num(r.pv), click = num(r.click), imp = num(r.media_imp);
   const mediaCtr = num(r.media_ctr);
   return {
-    spend, cv, pv, click,
+    spend, cv, mcv, pv, click,
     cpa: cv && spend !== null ? spend / cv : null,
     mcvr: ratio(mcv, pv ?? click),
     fsver: num(r.fsver), oar: num(r.oar), fver: num(r.fver), sver: num(r.sver), ctvr: num(r.ctvr),
@@ -123,7 +127,7 @@ async function manualTotals(combinationId: string): Promise<Totals> {
   const r = res.rows[0] ?? {};
   const spend = num(r.spend), cv = num(r.cv), mcv = num(r.mcv), pv = num(r.pv), click = num(r.click), imp = num(r.imp);
   return {
-    spend, cv, pv, click,
+    spend, cv, mcv, pv, click,
     cpa: cv && spend !== null ? spend / cv : null,
     mcvr: ratio(mcv, pv ?? click),
     fsver: num(r.fsver), oar: num(r.oar), fver: null, sver: null, ctvr: null,
@@ -134,7 +138,7 @@ async function manualTotals(combinationId: string): Promise<Totals> {
   };
 }
 
-const EMPTY_TOTALS: Totals = { spend: null, cpa: null, mcvr: null, cv: null, fsver: null, oar: null, pv: null, click: null, ctr: null, cvr: null, ctvr: null, mcpa: null, fver: null, sver: null, mediaImp: null, mediaCtr: null, mediaCpm: null, mediaCpc: null };
+const EMPTY_TOTALS: Totals = { spend: null, cpa: null, mcvr: null, cv: null, mcv: null, fsver: null, oar: null, pv: null, click: null, ctr: null, cvr: null, ctvr: null, mcpa: null, fver: null, sver: null, mediaImp: null, mediaCtr: null, mediaCpm: null, mediaCpc: null };
 
 export async function loadNgDictionary(categoryId: string | null): Promise<NgExpression[]> {
   const res = await getRawClient().execute({
@@ -142,6 +146,56 @@ export async function loadNgDictionary(categoryId: string | null): Promise<NgExp
     args: [categoryId],
   });
   return res.rows.map((r) => ({ phrase: String(r.phrase), matchType: r.match_type as "contains" | "regex", law: str(r.law), alternative: str(r.alternative), severity: r.severity as "warn" | "ng" }));
+}
+
+/** 記事全体の配信金額：Squad beyondはVersion×媒体の全パラメータ合計、手入力は同じ記事の事例の合計。 */
+async function articleSpendOf(articleId: string, r: Record<string, unknown>): Promise<number | null> {
+  const client = getRawClient();
+  if (r.metrics_source === "sb" && r.sb_version_id) {
+    const res = await client.execute({
+      sql: "SELECT SUM(spend) spend FROM sb_metrics_keyed WHERE sb_version_id = ? AND sb_creative_id = '*' AND media = ?",
+      args: [String(r.sb_version_id), String(r.media)],
+    });
+    return num(res.rows[0]?.spend);
+  }
+  const res = await client.execute({
+    sql: `SELECT SUM(mm.spend) spend FROM manual_metrics mm JOIN combinations c ON c.id = mm.combination_id
+          WHERE c.article_id = ? AND c.deleted_at IS NULL`,
+    args: [articleId],
+  });
+  return num(res.rows[0]?.spend);
+}
+
+export interface TopVideo {
+  id: string;
+  mainCopy: string | null;
+  spend: number | null;
+  script: ScriptScene[];
+  isSelf: boolean;
+}
+
+/** 同じ記事で使った動画を配信金額の多い順に（最大5本）。台本も一緒に返す。 */
+export async function getTopVideos(id: string, limit = 5): Promise<TopVideo[]> {
+  const client = getRawClient();
+  const self = (await client.execute({ sql: "SELECT article_id FROM combinations WHERE id = ?", args: [id] })).rows[0];
+  if (!self) throw notFound("組み合わせ");
+  const res = await client.execute({
+    sql: `SELECT c.id, cr.main_copy, cr.script_json, COALESCE(s.spend, mm.spend) spend
+          FROM combinations c JOIN creatives cr ON cr.id = c.creative_id
+          LEFT JOIN (SELECT sb_version_id, sb_creative_id, media, SUM(spend) spend FROM sb_metrics_keyed GROUP BY 1,2,3) s
+            ON c.metrics_source = 'sb' AND s.sb_version_id = c.sb_version_id AND s.sb_creative_id = c.sb_creative_id AND s.media = c.media
+          LEFT JOIN (SELECT combination_id, SUM(spend) spend FROM manual_metrics GROUP BY 1) mm ON mm.combination_id = c.id
+          WHERE c.deleted_at IS NULL AND c.article_id = ? AND cr.kind = 'video'
+          ORDER BY (COALESCE(s.spend, mm.spend) IS NULL), COALESCE(s.spend, mm.spend) DESC LIMIT ?`,
+    args: [self.article_id as string, limit],
+  });
+  return res.rows.map((r) => ({
+    id: String(r.id),
+    mainCopy: str(r.main_copy),
+    spend: num(r.spend),
+    script: r.script_json ? (JSON.parse(String(r.script_json)) as ScriptScene[]) : [],
+    isSelf: String(r.id) === id,
+  }));
 }
 
 export async function getCombinationDetail(id: string, opts: { includeDeleted?: boolean } = {}): Promise<CombinationDetail> {
@@ -168,10 +222,11 @@ export async function getCombinationDetail(id: string, opts: { includeDeleted?: 
 
   const origin = r.origin as "own" | "market";
   const categoryId = String(r.category_id);
-  const [totals, tagsRes, memosRes, marketRes, criteria, dict] = await Promise.all([
+  const [totals, articleSpend, tagsRes, memosRes, marketRes, criteria, dict] = await Promise.all([
     r.metrics_source === "sb" && r.sb_version_id && r.sb_creative_id
       ? sbTotals(String(r.sb_version_id), String(r.sb_creative_id), String(r.media))
       : origin === "own" ? manualTotals(id) : Promise.resolve(EMPTY_TOTALS),
+    articleSpendOf(String(r.article_id), r),
     client.execute({
       sql: `SELECT DISTINCT tt.name type, t.name, tt.sort_order FROM tags t JOIN tag_types tt ON tt.id = t.tag_type_id
             WHERE t.id IN (SELECT tag_id FROM creative_tags WHERE creative_id = ? UNION SELECT tag_id FROM article_tags WHERE article_id = ?)
@@ -231,6 +286,8 @@ export async function getCombinationDetail(id: string, opts: { includeDeleted?: 
     basis: r.judge_basis_json ? (JSON.parse(String(r.judge_basis_json)) as JudgeBasis) : null,
     criteria,
     totals,
+    articleSpend,
+    emotionRelay: { ai: str(r.emotion_relay_ai), aiAt: str(r.emotion_relay_ai_at) },
     market: m ? { estSpend: num(m.est_spend), deliveryDays: num(m.delivery_days), views: num(m.views), snapshotDate: String(m.snapshot_date) } : null,
     tags: tagsRes.rows.map((t) => ({ type: String(t.type), name: String(t.name) })),
     memos: memosRes.rows.map((mm) => ({ id: String(mm.id), kind: mm.kind as "win" | "next" | "miss", body: String(mm.body), author: String(mm.author ?? "—"), createdAt: String(mm.created_at) })),

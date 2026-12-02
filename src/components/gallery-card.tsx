@@ -4,10 +4,14 @@ import { compactNumber, pct, yen, yenCompact } from "@/lib/format";
 import { JudgeBadge, MarketJudgeBadge, MediaBadge, SourceBadge } from "./ui";
 import { DriveThumb } from "./drive-embed";
 
-function Thumb({ src, label, dashed, driveUrl }: { src: string | null; label: string; dashed?: boolean; driveUrl?: string | null }) {
+function Thumb({ src, label, dashed, driveUrl, fitWidth }: { src: string | null; label: string; dashed?: boolean; driveUrl?: string | null; fitWidth?: boolean }) {
   return (
-    <div className={`relative flex-1 min-w-0 h-[193px] overflow-hidden ${dashed ? "bg-thumb-2 border border-dashed border-line-2" : "bg-thumb"}`}>
-      {src ? (
+    <div className={`relative flex-1 min-w-0 overflow-hidden ${fitWidth ? "h-[260px]" : "h-[193px]"} ${dashed ? "bg-thumb-2 border border-dashed border-line-2" : "bg-thumb"}`}>
+      {src && fitWidth ? (
+        // Fit the capture to the card width and keep the top, so more of the page below the first view shows.
+        // eslint-disable-next-line @next/next/no-img-element -- private R2 files served via authenticated route
+        <img src={src} alt="" className="block w-full h-auto" loading="lazy" referrerPolicy="no-referrer" />
+      ) : src ? (
         // eslint-disable-next-line @next/next/no-img-element -- private R2 files served via authenticated route
         <img src={src} alt="" className="absolute inset-0 w-full h-full object-cover object-top" loading="lazy" referrerPolicy="no-referrer" />
       ) : driveUrl ? (
@@ -32,9 +36,9 @@ export function GalleryCard({ row }: { row: CardRow }) {
   const kindLabel = row.kind === "video" ? `動画${row.durationSec ? ` ${Math.round(row.durationSec)}秒` : ""}` : "バナー";
   return (
     <Link href={`/combinations/${row.id}`} className="bg-white border border-line p-4 flex flex-col gap-3.5 hover:border-ink transition-colors">
-      <div className="flex gap-2">
+      <div className="flex gap-2 items-start">
         <Thumb src={row.thumbnailKey ? `/api/files/${row.thumbnailKey}` : null} driveUrl={row.sourceUrl} label={kindLabel} />
-        <Thumb src={row.fvKey ? `/api/files/${row.fvKey}` : row.lpImage} label="記事LP ファーストビュー" dashed />
+        <Thumb src={row.screenshotKey ? `/api/files/${row.screenshotKey}` : row.fvKey ? `/api/files/${row.fvKey}` : row.lpImage} label="記事LP" dashed fitWidth />
       </div>
       <div className="flex flex-wrap gap-1.5">
         <SourceBadge origin={row.origin} long />
@@ -49,7 +53,7 @@ export function GalleryCard({ row }: { row: CardRow }) {
           <>
             <Metric label="配信金額" value={yenCompact(row.spend)} />
             <Metric label="CPA" value={yen(row.cpa)} />
-            <Metric label="MCVR" value={pct(row.mcvr)} />
+            <Metric label="mCVR" value={pct(row.mcvr)} />
           </>
         ) : (
           <>
@@ -70,7 +74,7 @@ export function GalleryCardSkeleton() {
     <div className="bg-white border border-line p-4 flex flex-col gap-3.5">
       <div className="flex gap-2">
         <div className="skeleton flex-1 h-[193px]" />
-        <div className="skeleton flex-1 h-[193px]" />
+        <div className="skeleton flex-1 h-[260px]" />
       </div>
       <div className="skeleton h-5 w-40" />
       <div className="skeleton h-6 w-full" />

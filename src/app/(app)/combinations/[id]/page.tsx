@@ -3,14 +3,15 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/server/auth";
 import { listCategoriesAdmin } from "@/server/services/admin";
 import { ApiError } from "@/server/http";
-import { getCombinationDetail, getDailyMetrics, getRelated, type CombinationDetail, type RelatedRow } from "@/server/services/combination-detail";
-import { blockLabel, JUDGE_LABEL, mediaLabel } from "@/lib/domain/constants";
+import { getCombinationDetail, getTopVideos, type CombinationDetail, type TopVideo } from "@/server/services/combination-detail";
+import { blockLabel, JUDGE_LABEL } from "@/lib/domain/constants";
 import { can, canDelete } from "@/lib/domain/permissions";
 import { compactNumber, date, dateTime, int, pct, yen } from "@/lib/format";
-import { Card, CardTitle, Chip, JudgeBadge, LegalNote, LinkButton, MarketJudgeBadge, MediaBadge, SourceBadge, StatTile } from "@/components/ui";
+import { Card, CardTitle, Chip, JudgeBadge, LinkButton, MarketJudgeBadge, MediaBadge, SourceBadge, StatTile } from "@/components/ui";
 import { DetailActions, JudgeBasisLine, MemoComposer } from "./detail-client";
-import { DailyChart } from "./daily-chart";
 import { ArticleAnalyzeButton, CreativeAnalysisPanel } from "./media-panels";
+import { EmotionRelayAi } from "./emotion-relay";
+import { ArticleEmbed } from "./article-embed";
 import { DriveEmbed } from "@/components/drive-embed";
 import { LpOgpCard, LpPreviewImage } from "@/components/lp-preview";
 import { driveFileId } from "@/lib/domain/drive";
@@ -27,9 +28,8 @@ export default async function CombinationPage({ params, searchParams }: PageProp
     throw err;
   }
   const canEdit = can(user.role, "edit_any") || (can(user.role, "edit_own") && user.id === d.createdBy.id);
-  const [related, daily, cats] = await Promise.all([
-    getRelated(id),
-    d.metricsSource === "sb" ? getDailyMetrics(id) : Promise.resolve([]),
+  const [topVideos, cats] = await Promise.all([
+    getTopVideos(id),
     canEdit ? listCategoriesAdmin() : Promise.resolve([]),
   ]);
   const categoryOptions = cats.filter((c) => !c.parentId && c.isActive).map((p) => ({
@@ -59,8 +59,9 @@ export default async function CombinationPage({ params, searchParams }: PageProp
             <Chip>配信期間 {date(d.startDate)}〜{d.endDate ? date(d.endDate) : "配信中"}</Chip>
           </div>
           <h1 className="text-[28px] font-bold leading-tight">
-            {d.product.name} × 記事「{d.article.title ?? "（無題）"}」
+            {d.article.title?.trim() || `${d.product.name}（${d.category.name}）`}
           </h1>
+          <WhoWhat d={d} />
           <p className="text-sm text-ink-3">
             {d.category.parentName ? `${d.category.parentName} ＞ ` : ""}
             {d.category.name}　｜　登録：{d.createdBy.name}　｜　{date(d.createdAt)}
@@ -89,28 +90,15 @@ export default async function CombinationPage({ params, searchParams }: PageProp
 
       {d.origin === "own" ? (
         <>
-          <div className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-            <StatTile label="消化額" value={yen(d.totals.spend)} />
-            <StatTile label="CPA" note={d.targetCpa !== null ? `目標 ${yen(d.targetCpa)}` : undefined} value={yen(d.totals.cpa)} />
-            <StatTile label="CVR" value={pct(d.totals.cvr)} />
-            <StatTile label="CTR" value={pct(d.totals.ctr)} />
-            <StatTile label="記事→商品LP遷移率" value={pct(d.totals.mcvr)} />
+          <div className="grid gap-3 grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
+            <StatTile label="消化金額" note="記事全体" value={yen(d.articleSpend ?? d.totals.spend)} target={target(d, "spend")} />
+            <StatTile label="CPA" value={yen(d.totals.cpa)} target={d.targetCpa !== null ? yen(d.targetCpa) : target(d, "cpa")} />
+            <StatTile label="PV数" value={int(d.totals.pv)} target={null} />
+            <StatTile label="mCV数" value={int(d.totals.mcv)} target={null} />
+            <StatTile label="CV数" value={int(d.totals.cv)} target={target(d, "cv")} />
+            <StatTile label="mCVR" value={pct(d.totals.mcvr)} target={target(d, "mcvr")} />
+            <StatTile label="CVR" value={pct(d.totals.cvr)} target={null} />
           </div>
-          <Card className="p-4">
-            <p className="text-xs text-ink-3 mb-2">参考指標</p>
-            <dl className="grid gap-x-6 gap-y-2 grid-cols-2 md:grid-cols-4 xl:grid-cols-6 text-sm">
-              {[
-                ["CV数", int(d.totals.cv)], ["FSVER", pct(d.totals.fsver)], ["OAR", pct(d.totals.oar)], ["PV", int(d.totals.pv)], ["CLICK", int(d.totals.click)],
-                ["CTVR", pct(d.totals.ctvr)], ["MCPA", yen(d.totals.mcpa)], ["FVER", pct(d.totals.fver)], ["SVER", pct(d.totals.sver)],
-                ["媒体IMP", int(d.totals.mediaImp)], ["媒体CTR", pct(d.totals.mediaCtr)], ["媒体CPM", yen(d.totals.mediaCpm)], ["媒体CPC", yen(d.totals.mediaCpc)],
-              ].map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-2 border-b border-line-3 py-1">
-                  <dt className="text-ink-3">{k}</dt>
-                  <dd className="font-medium">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </Card>
         </>
       ) : (
         <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
@@ -120,13 +108,6 @@ export default async function CombinationPage({ params, searchParams }: PageProp
           <StatTile label="取得日" value={date(d.market?.snapshotDate ?? null)} />
         </div>
       )}
-
-      {daily.length > 0 ? (
-        <Card className="p-5">
-          <CardTitle aside={<span className="text-xs text-ink-3">{mediaLabel(d.media)}</span>}>日別推移</CardTitle>
-          <DailyChart points={daily} />
-        </Card>
-      ) : null}
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card className="p-5">
@@ -140,21 +121,8 @@ export default async function CombinationPage({ params, searchParams }: PageProp
                   <p className="text-sm">{d.creative.mainCopy}</p>
                 </div>
               ) : null}
-              <p className="text-xs font-bold text-ink-3 mb-2">台本</p>
-              {d.creative.script.length > 0 ? (
-                <ol className="flex flex-col gap-2.5">
-                  {d.creative.script.map((s, i) => (
-                    <li key={i} className="flex gap-3 text-sm">
-                      <span className="w-16 shrink-0 text-ink-3">
-                        {s.from}〜{s.to}秒
-                      </span>
-                      <span>{[s.narration, s.telop && `［テロップ］${s.telop}`, s.visual && `［映像］${s.visual}`].filter(Boolean).join(" ")}</span>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="text-sm text-ink-4">台本は登録されていません</p>
-              )}
+              <p className="text-xs font-bold text-ink-3 mb-2">台本（この記事の動画・配信金額順 上位{topVideos.length || 1}本）</p>
+              <TopVideoScripts videos={topVideos} current={d} />
             </div>
           </div>
           {d.creative.kind === "video" ? (
@@ -177,12 +145,11 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         <Card className="p-5">
           <CardTitle aside={d.article.screenshotKey ? <a href={`/api/files/${d.article.screenshotKey}`} target="_blank" rel="noreferrer" className="text-sm underline">全画面を見る</a> : null}>記事LP</CardTitle>
           <div className="flex flex-col sm:flex-row gap-4">
-            <div className="relative w-full sm:w-[200px] h-[356px] shrink-0 border border-line">
-              <LpPreviewImage preview={d.article.preview} screenshotKey={d.article.fvKey ?? d.article.screenshotKey} className="h-full" emptyLabel="プレビューなし（「AIで記事LPを分析」で取得します）" />
-              <span className="absolute left-2 bottom-2 text-[11px] font-bold text-ink-2 bg-white/80 px-1">
-                {d.article.fvKey || d.article.screenshotKey ? "登録時のスクリーンショット" : d.article.preview?.ogImage ? "OGP画像" : "ファーストビュー（自動取得）"}
-              </span>
-            </div>
+            <ArticleEmbed
+              url={d.article.finalLpUrl ?? d.article.url}
+              preview={d.article.preview}
+              screenshotKey={d.article.fvKey ?? d.article.screenshotKey}
+            />
             <div className="flex-1 min-w-0 flex flex-col gap-3">
               <LpOgpCard preview={d.article.preview} url={d.article.url} fallbackTitle={d.article.title} />
               <div>
@@ -212,30 +179,25 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         </Card>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
-        <Card className="p-5">
-          <CardTitle>タグと勝因メモ</CardTitle>
-          <div className="flex flex-wrap gap-1.5 mb-4">
-            {d.tags.length > 0 ? d.tags.map((t) => <Chip key={`${t.type}${t.name}`} className="!text-xs">{t.type}：{t.name}</Chip>) : <span className="text-sm text-ink-4">タグなし</span>}
-          </div>
+      <Card className="p-5">
+        <CardTitle>勝因メモ（エモーションリレー総括）</CardTitle>
+        <p className="text-xs text-ink-3 mb-3">動画はこう、記事はこう、そこからこういうエモーションリレーが取れている、という総括。AIの下書きと、人の編集の両方を残します。</p>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <EmotionRelayAi combinationId={d.id} text={d.emotionRelay.ai} at={d.emotionRelay.aiAt} canEdit={can(user.role, "register")} />
           <div className="flex flex-col gap-3">
+            <p className="text-xs font-bold text-ink-3">人の編集</p>
             {d.memos.map((m) => (
               <div key={m.id} className="bg-canvas px-4 py-3.5">
                 <p className="text-xs font-bold text-ink-3">
-                  {m.kind === "win" ? "勝因メモ" : m.kind === "miss" ? "外れた理由メモ" : "次に試したいこと"}（{m.author}）
+                  {m.kind === "win" ? "エモーションリレー総括" : m.kind === "miss" ? "外れた理由メモ" : "次に試したいこと"}（{m.author}）
                 </p>
                 <p className="text-sm mt-1 whitespace-pre-wrap">{m.body}</p>
               </div>
             ))}
             {can(user.role, "register") ? <MemoComposer combinationId={d.id} isMiss={d.judge === "miss"} /> : null}
           </div>
-        </Card>
-
-        <div className="flex flex-col gap-5">
-          <RelatedTable title="同じクリエイティブ × 別の記事" head="記事" rows={related.sameCreative} />
-          <RelatedTable title="同じ記事 × 別のクリエイティブ" head="クリエイティブ" rows={related.sameArticle} />
         </div>
-      </div>
+      </Card>
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card className="p-5">
@@ -256,24 +218,6 @@ export default async function CombinationPage({ params, searchParams }: PageProp
           ) : (
             <p className="text-sm text-ink-3">手入力・CSVの実績です</p>
           )}
-        </Card>
-        <Card className={`p-5 ${d.expressionHits.length > 0 ? "border-orange bg-orange-tint" : ""}`}>
-          <CardTitle>表現チェック{d.expressionHits.length > 0 ? `：要確認 ${d.expressionHits.length}件` : ""}</CardTitle>
-          {d.expressionHits.length > 0 ? (
-            <ul className="flex flex-col gap-2 text-sm">
-              {d.expressionHits.map((h, i) => (
-                <li key={i}>
-                  <span className="font-bold">{h.severity === "ng" ? "使用不可" : "要確認"}</span>（{h.field}）「{h.text}」{h.law ? `／${h.law}` : ""}
-                  {h.alternative ? `　言い換え案：${h.alternative}` : ""}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-ink-3">現在のNG表現辞書に当たる表現はありません</p>
-          )}
-          <div className="mt-3">
-            <LegalNote />
-          </div>
         </Card>
       </div>
 
@@ -332,34 +276,57 @@ function CreativeMedia({ d }: { d: CombinationDetail }) {
   );
 }
 
-function RelatedTable({ title, head, rows }: { title: string; head: string; rows: RelatedRow[] }) {
+const TARGET_FORMAT: Record<string, (v: number) => string> = { spend: (v) => yen(v), cpa: (v) => yen(v), cv: (v) => int(v), mcvr: (v) => pct(v) };
+
+/** 判定基準（カテゴリ）の「当たり」しきい値を目標として出す。未設定なら null。 */
+function target(d: CombinationDetail, metric: "spend" | "cpa" | "cv" | "mcvr"): string | null {
+  const rule = d.criteria?.rules.find((r) => r.metric === metric && r.enabled);
+  return rule && rule.hit !== null ? TARGET_FORMAT[metric](rule.hit) : null;
+}
+
+/** タイトル下のタグ：WHO（年代・性別・悩み）／WHAT（ベネフィット）。 */
+function WhoWhat({ d }: { d: CombinationDetail }) {
+  const who = [d.product.targetAge, d.product.targetGender, d.product.targetPain, ...d.tags.filter((t) => t.type === "ターゲット").map((t) => t.name)].filter((v): v is string => Boolean(v));
+  const uspHead = d.product.usp?.split(/\r?\n/).map((l) => l.replace(/^[・\s]+/, "").trim()).find(Boolean)?.slice(0, 40);
+  const what = [uspHead, ...d.tags.filter((t) => t.type === "訴求軸").map((t) => t.name)].filter((v): v is string => Boolean(v));
+  if (who.length === 0 && what.length === 0) return null;
+  const row = (label: string, items: string[]) =>
+    items.length > 0 ? (
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-xs font-bold text-ink-3 w-12">{label}</span>
+        {[...new Set(items)].map((v) => <Chip key={v} className="!text-xs">{v}</Chip>)}
+      </div>
+    ) : null;
+  return <div className="flex flex-col gap-1.5">{row("WHO", who)}{row("WHAT", what)}</div>;
+}
+
+/** 台本：配信金額順の上位の動画をアコーディオンで。 */
+function TopVideoScripts({ videos, current }: { videos: TopVideo[]; current: CombinationDetail }) {
+  const rows = videos.length > 0 ? videos : [{ id: current.id, mainCopy: current.creative.mainCopy, spend: current.totals.spend, script: current.creative.script, isSelf: true }];
   return (
-    <Card className="p-5">
-      <CardTitle>{title}</CardTitle>
-      {rows.length <= 1 ? (
-        <p className="text-sm text-ink-3">まだありません</p>
-      ) : (
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-xs text-ink-3 border-b border-line-3">
-              <th className="text-left font-normal py-2 px-1.5">{head}</th>
-              <th className="text-left font-normal py-2 px-1.5 w-20">CPA</th>
-              <th className="text-left font-normal py-2 px-1.5 w-20">MCVR</th>
-              <th className="text-left font-normal py-2 px-1.5 w-20">判定</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-b border-line-3">
-                <td className={`py-2.5 px-1.5 ${r.isSelf ? "font-bold" : ""}`}>{r.isSelf ? `${r.label}（この組み合わせ）` : <Link className="hover:underline" href={`/combinations/${r.id}`}>{r.label}</Link>}</td>
-                <td className="py-2.5 px-1.5">{yen(r.cpa)}</td>
-                <td className="py-2.5 px-1.5">{pct(r.mcvr)}</td>
-                <td className={`py-2.5 px-1.5 ${r.judge === "hit" ? "text-red font-bold" : r.judge === "miss" ? "font-bold" : ""}`}>{r.judge ? JUDGE_LABEL[r.judge] : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </Card>
+    <div className="flex flex-col gap-2">
+      {rows.map((v, i) => (
+        <details key={v.id} className="border border-line-3 bg-white" open={v.isSelf && rows.length === 1}>
+          <summary className="cursor-pointer px-3 py-2 text-sm flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 truncate"><span className="font-bold">{i + 1}位</span>　{v.mainCopy ?? "（メインコピーなし）"}{v.isSelf ? "（この組み合わせ）" : ""}</span>
+            <span className="text-xs text-ink-3 shrink-0">配信金額 <b className="text-ink">{yen(v.spend)}</b></span>
+          </summary>
+          <div className="px-3 pb-3 pt-1 border-t border-line-3">
+            {v.script.length > 0 ? (
+              <ol className="flex flex-col gap-2.5">
+                {v.script.map((s, j) => (
+                  <li key={j} className="flex gap-3 text-sm">
+                    <span className="w-16 shrink-0 text-ink-3">{s.from}〜{s.to}秒</span>
+                    <span>{[s.narration, s.telop && `［テロップ］${s.telop}`, s.visual && `［映像］${s.visual}`].filter(Boolean).join(" ")}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="text-sm text-ink-4">台本は登録されていません</p>
+            )}
+          </div>
+        </details>
+      ))}
+    </div>
   );
 }

@@ -46,6 +46,12 @@ export function dateChunks(endDate: string, days: number, max = SB_MAX_RANGE_DAY
   return chunks;
 }
 
+/** Splits [start, end] (inclusive) into ranges of at most `max` days, newest first; empty when end < start. */
+export function periodChunks(start: string, end: string, max = SB_MAX_RANGE_DAYS): [string, string][] {
+  const days = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) + 1;
+  return Number.isFinite(days) && days > 0 ? dateChunks(end, days, max) : [];
+}
+
 export function joinUrl(base: string, path: string): string {
   return `${base.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
 }

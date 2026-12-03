@@ -10,7 +10,6 @@ import { date, dateTime, int, pct, yen } from "@/lib/format";
 import { Card, CardTitle, Chip, JudgeBadge, LinkButton, MarketJudgeBadge, MediaBadge, SourceBadge, StatTile } from "@/components/ui";
 import { DetailActions, JudgeBasisLine, MemoComposer } from "./detail-client";
 import { ArticleAnalyzeButton, CreativeAnalysisPanel } from "./media-panels";
-import { EmotionRelayAi } from "./emotion-relay";
 import { ArticleEmbed } from "./article-embed";
 import { DriveEmbed } from "@/components/drive-embed";
 import { LpOgpCard, LpPreviewImage } from "@/components/lp-preview";
@@ -184,22 +183,18 @@ export default async function CombinationPage({ params, searchParams }: PageProp
       </div>
 
       <Card className="p-5">
-        <CardTitle>勝因メモ（エモーションリレー総括）</CardTitle>
-        <p className="text-xs text-ink-3 mb-3">動画はこう、記事はこう、そこからこういうエモーションリレーが取れている、という総括。AIの下書きと、人の編集の両方を残します。</p>
-        <div className="grid gap-4 xl:grid-cols-2">
-          <EmotionRelayAi combinationId={d.id} text={d.emotionRelay.ai} at={d.emotionRelay.aiAt} canEdit={can(user.role, "register")} />
-          <div className="flex flex-col gap-3">
-            <p className="text-xs font-bold text-ink-3">人の編集</p>
-            {d.memos.map((m) => (
-              <div key={m.id} className="bg-canvas px-4 py-3.5">
-                <p className="text-xs font-bold text-ink-3">
-                  {m.kind === "win" ? "エモーションリレー総括" : m.kind === "miss" ? "外れた理由メモ" : "次に試したいこと"}（{m.author}）
-                </p>
-                <p className="text-sm mt-1 whitespace-pre-wrap">{m.body}</p>
-              </div>
-            ))}
-            {can(user.role, "register") ? <MemoComposer combinationId={d.id} isMiss={d.judge === "miss"} /> : null}
-          </div>
+        <CardTitle>勝因メモ</CardTitle>
+        <div className="flex flex-col gap-3">
+          {d.memos.length === 0 ? <p className="text-sm text-ink-4">まだメモがありません</p> : null}
+          {d.memos.map((m) => (
+            <div key={m.id} className="bg-canvas px-4 py-3.5">
+              <p className="text-xs font-bold text-ink-3">
+                {m.kind === "win" ? "勝因メモ" : m.kind === "miss" ? "外れた理由メモ" : "次に試したいこと"}（{m.author}）
+              </p>
+              <p className="text-sm mt-1 whitespace-pre-wrap">{m.body}</p>
+            </div>
+          ))}
+          {can(user.role, "register") ? <MemoComposer combinationId={d.id} isMiss={d.judge === "miss"} /> : null}
         </div>
       </Card>
 

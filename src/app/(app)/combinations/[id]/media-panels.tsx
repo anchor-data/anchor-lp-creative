@@ -44,8 +44,10 @@ export function CreativeAnalysisPanel({ creativeId, r2Key, sourceUrl, mainCopy, 
 export function ArticleAnalyzeButton({ articleId, hasBlocks }: { articleId: string; hasBlocks: boolean }) {
   const router = useRouter();
   const toast = useToast();
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const run = async () => {
+    if (hasBlocks && !(await confirm({ title: "AIで記事LPを分析し直しますか？", message: "今の記事の構成ブロックは、AIの結果で置き換わります。", confirmLabel: "分析し直す" }))) return;
     setBusy(true);
     try {
       const res = await api<{ blocks: unknown[] }>(`/api/articles/${articleId}/analyze`, { method: "POST" });

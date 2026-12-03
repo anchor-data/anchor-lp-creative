@@ -76,7 +76,6 @@ export interface CombinationDetail {
   totals: Totals;
   /** 記事全体（同じ記事LPの全クリエイティブ合計）の配信金額 */
   articleSpend: number | null;
-  emotionRelay: { ai: string | null; aiAt: string | null };
   market: { estSpend: number | null; deliveryDays: number | null; views: number | null; snapshotDate: string } | null;
   tags: { type: string; name: string }[];
   memos: { id: string; kind: "win" | "next" | "miss"; body: string; author: string; createdAt: string }[];
@@ -297,7 +296,6 @@ export async function getCombinationDetail(id: string, opts: { includeDeleted?: 
     criteria,
     totals,
     articleSpend,
-    emotionRelay: { ai: str(r.emotion_relay_ai), aiAt: str(r.emotion_relay_ai_at) },
     market: m ? { estSpend: num(m.est_spend), deliveryDays: num(m.delivery_days), views: num(m.views), snapshotDate: String(m.snapshot_date) } : null,
     tags: tagsRes.rows.map((t) => ({ type: String(t.type), name: String(t.name) })),
     memos: memosRes.rows.map((mm) => ({ id: String(mm.id), kind: mm.kind as "win" | "next" | "miss", body: String(mm.body), author: String(mm.author ?? "—"), createdAt: String(mm.created_at) })),

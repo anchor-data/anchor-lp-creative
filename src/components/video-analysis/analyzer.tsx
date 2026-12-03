@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui";
 import { errorMessage } from "@/components/client";
 import { useToast } from "@/components/toast";
+import { useConfirm } from "@/components/confirm";
 import type { VideoAnalysis } from "@/lib/domain/video-analysis";
 import { runVideoAnalysis, videoSrc, type AnalysisPhase, type AnalyzedVideo, type VideoSource } from "./run";
 
@@ -19,11 +20,13 @@ interface VideoAnalyzerProps {
 
 export function VideoAnalyzer({ source, mainCopy, productName, hasResult, onAnalyzed }: VideoAnalyzerProps) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [phase, setPhase] = useState<AnalysisPhase>({ kind: "idle" });
   const src = videoSrc(source);
 
   const run = async () => {
     if (!src) return;
+    if (hasResult && !(await confirm({ title: "AIで動画を解析し直しますか？", message: "今の解析結果は、AIの新しい結果で置き換わります。動画の読み込みに時間がかかります。", confirmLabel: "解析し直す" }))) return;
     try {
       const result = await runVideoAnalysis(source, { mainCopy, productName, onPhase: setPhase });
       await onAnalyzed(result);

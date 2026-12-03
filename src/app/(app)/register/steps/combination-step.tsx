@@ -218,8 +218,8 @@ function MetricTile({ m }: { m: MetricBasis }) {
   return (
     <div className="border border-line bg-white px-3.5 py-3 min-w-0">
       <p className="text-xs text-ink-3">{METRIC_LABEL[m.metric]}</p>
-      <p className="text-xl font-bold mt-0.5 truncate">{formatMetric(m.metric, m.value)}</p>
-      <p className="text-[11px] text-ink-3 mt-0.5 truncate">{note}</p>
+      <p className="text-xl font-bold mt-0.5 break-all">{formatMetric(m.metric, m.value)}</p>
+      <p className="text-[11px] text-ink-3 mt-0.5 break-words">{note}</p>
     </div>
   );
 }

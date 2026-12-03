@@ -103,13 +103,14 @@ export function MediaBadge({ media }: { media: string }) {
 
 export function StatTile({ label, value, note, target }: { label: string; value: string; note?: string; target?: string | null }) {
   return (
-    <div className="bg-white border border-line px-4 py-3 min-w-0">
-      <p className="text-xs text-ink-3 truncate">
+    // Numbers are never cut off: the value shrinks with the tile width (container query) and wraps as a last resort.
+    <div className="@container bg-white border border-line px-4 py-3 min-w-0">
+      <p className="text-xs text-ink-3">
         {label}
         {note ? <span className="ml-1">（{note}）</span> : null}
       </p>
-      <p className="text-2xl font-bold mt-1 truncate">{value}</p>
-      {target !== undefined ? <p className="text-[11px] text-ink-4 mt-0.5 truncate">{target ? `目標 ${target}` : "目標 未設定"}</p> : null}
+      <p className="text-[clamp(0.875rem,11cqw,1.5rem)] leading-tight font-bold mt-1 break-all">{value}</p>
+      {target !== undefined ? <p className="text-[11px] text-ink-4 mt-0.5 break-words">{target ? `目標 ${target}` : "目標 未設定"}</p> : null}
     </div>
   );
 }

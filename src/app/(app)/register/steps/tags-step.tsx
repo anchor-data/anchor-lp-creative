@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Field, Textarea } from "@/components/ui";
 import { api, errorMessage } from "@/components/client";
 import { useToast } from "@/components/toast";
+import { useConfirm } from "@/components/confirm";
 import type { FormState } from "../form-state";
 import { Note, SectionLabel, type StepProps, type TagOption, type TagTypeOption } from "./shared";
 
@@ -12,6 +13,7 @@ const AI_MIN_CONFIDENCE = 0.4;
 export function TagsStep({ state, update, errors, tagTypes, tags, isMiss, attempted }: StepProps & { tagTypes: TagTypeOption[]; tags: TagOption[]; isMiss: boolean; attempted: boolean }) {
   const t = state.tags;
   const toast = useToast();
+  const confirm = useConfirm();
   const [suggesting, setSuggesting] = useState(false);
   const [picker, setPicker] = useState(false);
   const autoRan = useRef(false);
@@ -40,6 +42,11 @@ export function TagsStep({ state, update, errors, tagTypes, tags, isMiss, attemp
     }
   };
 
+  const resuggest = async () => {
+    if (chosenIds.length > 0 && !(await confirm({ title: "AIでタグを提案し直しますか？", message: "今のAI提案タグは、新しい提案に置き換わります。自分で選んだタグは残ります。", confirmLabel: "提案し直す" }))) return;
+    await suggest();
+  };
+
   // Propose tags on first visit when nothing is chosen yet and there is material to read.
   const hasMaterial = Boolean(state.creative.mainCopy.trim() || state.creative.script.length || state.article.bodyText.trim());
   useEffect(() => {
@@ -55,7 +62,7 @@ export function TagsStep({ state, update, errors, tagTypes, tags, isMiss, attemp
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <SectionLabel>{suggesting ? "AIがタグを提案しています…" : "AIの提案タグ（外したいものはクリック）"}</SectionLabel>
-          <button type="button" className="text-xs underline disabled:text-ink-4" onClick={() => void suggest()} disabled={suggesting || !hasMaterial}>AIで提案し直す</button>
+          <button type="button" className="text-xs underline disabled:text-ink-4" onClick={() => void resuggest()} disabled={suggesting || !hasMaterial}>AIで提案し直す</button>
         </div>
         <div className="flex flex-wrap gap-2">
           {chosenIds.map((id) => {

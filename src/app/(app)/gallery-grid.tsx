@@ -9,6 +9,13 @@ import { api, errorMessage } from "@/components/client";
 export function GalleryGrid({ initial, params, judgeFilter }: { initial: ListResult; params: string; judgeFilter: string[] }) {
   const [items, setItems] = useState<CardRow[]>(initial.items);
   const [cursor, setCursor] = useState<string | null>(initial.nextCursor);
+  // router.refresh() (e.g. when an AI analysis finishes) hands us a fresh first page: show it.
+  const [seen, setSeen] = useState(initial);
+  if (seen !== initial) {
+    setSeen(initial);
+    setItems(initial.items);
+    setCursor(initial.nextCursor);
+  }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sentinel = useRef<HTMLDivElement>(null);

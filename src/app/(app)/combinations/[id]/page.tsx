@@ -6,11 +6,10 @@ import { ApiError } from "@/server/http";
 import { getCombinationDetail, getTopVideos, type CombinationDetail, type TopVideo } from "@/server/services/combination-detail";
 import { blockLabel, JUDGE_LABEL } from "@/lib/domain/constants";
 import { can, canDelete } from "@/lib/domain/permissions";
-import { compactNumber, date, dateTime, int, pct, yen } from "@/lib/format";
+import { date, dateTime, int, pct, yen } from "@/lib/format";
 import { Card, CardTitle, Chip, JudgeBadge, LinkButton, MarketJudgeBadge, MediaBadge, SourceBadge, StatTile } from "@/components/ui";
 import { DetailActions, JudgeBasisLine, MemoComposer } from "./detail-client";
 import { ArticleAnalyzeButton, CreativeAnalysisPanel } from "./media-panels";
-import { EmotionRelayAi } from "./emotion-relay";
 import { ArticleEmbed } from "./article-embed";
 import { DriveEmbed } from "@/components/drive-embed";
 import { LpOgpCard, LpPreviewImage } from "@/components/lp-preview";
@@ -108,7 +107,7 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
           <StatTile label="推定消化額" value={yen(d.market?.estSpend ?? null)} note="推定値" />
           <StatTile label="配信日数" value={d.market?.deliveryDays !== null && d.market?.deliveryDays !== undefined ? `${d.market.deliveryDays}日` : "—"} note="推定値" />
-          <StatTile label="再生数" value={compactNumber(d.market?.views ?? null)} note="推定値" />
+          <StatTile label="再生数" value={int(d.market?.views ?? null)} note="推定値" />
           <StatTile label="取得日" value={date(d.market?.snapshotDate ?? null)} />
         </div>
       )}
@@ -184,22 +183,18 @@ export default async function CombinationPage({ params, searchParams }: PageProp
       </div>
 
       <Card className="p-5">
-        <CardTitle>勝因メモ（エモーションリレー総括）</CardTitle>
-        <p className="text-xs text-ink-3 mb-3">動画はこう、記事はこう、そこからこういうエモーションリレーが取れている、という総括。AIの下書きと、人の編集の両方を残します。</p>
-        <div className="grid gap-4 xl:grid-cols-2">
-          <EmotionRelayAi combinationId={d.id} text={d.emotionRelay.ai} at={d.emotionRelay.aiAt} canEdit={can(user.role, "register")} />
-          <div className="flex flex-col gap-3">
-            <p className="text-xs font-bold text-ink-3">人の編集</p>
-            {d.memos.map((m) => (
-              <div key={m.id} className="bg-canvas px-4 py-3.5">
-                <p className="text-xs font-bold text-ink-3">
-                  {m.kind === "win" ? "エモーションリレー総括" : m.kind === "miss" ? "外れた理由メモ" : "次に試したいこと"}（{m.author}）
-                </p>
-                <p className="text-sm mt-1 whitespace-pre-wrap">{m.body}</p>
-              </div>
-            ))}
-            {can(user.role, "register") ? <MemoComposer combinationId={d.id} isMiss={d.judge === "miss"} /> : null}
-          </div>
+        <CardTitle>勝因メモ</CardTitle>
+        <div className="flex flex-col gap-3">
+          {d.memos.length === 0 ? <p className="text-sm text-ink-4">まだメモがありません</p> : null}
+          {d.memos.map((m) => (
+            <div key={m.id} className="bg-canvas px-4 py-3.5">
+              <p className="text-xs font-bold text-ink-3">
+                {m.kind === "win" ? "勝因メモ" : m.kind === "miss" ? "外れた理由メモ" : "次に試したいこと"}（{m.author}）
+              </p>
+              <p className="text-sm mt-1 whitespace-pre-wrap">{m.body}</p>
+            </div>
+          ))}
+          {can(user.role, "register") ? <MemoComposer combinationId={d.id} isMiss={d.judge === "miss"} /> : null}
         </div>
       </Card>
 

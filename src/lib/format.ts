@@ -8,24 +8,6 @@ export function yen(value: number | null | undefined): string {
   return `¥${Math.round(value).toLocaleString("ja-JP")}`;
 }
 
-/** Compact yen for cards: ¥1.2M / ¥860K / ¥3,200 */
-export function yenCompact(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
-  return `¥${compactNumber(value)}`;
-}
-
-export function compactNumber(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
-  const abs = Math.abs(value);
-  if (abs >= 1_000_000) return `${trimZero((value / 1_000_000).toFixed(1))}M`;
-  if (abs >= 100_000) return `${Math.round(value / 1000)}K`;
-  return Math.round(value).toLocaleString("ja-JP");
-}
-
-function trimZero(s: string): string {
-  return s.endsWith(".0") ? s.slice(0, -2) : s;
-}
-
 /** Rates are stored as "% numbers" (1.4 = 1.4%). 1 decimal place; null -> "—" */
 export function pct(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";

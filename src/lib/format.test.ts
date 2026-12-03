@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, compactNumber, date, dateTime, daysBetween, jstToday, pct, ratio, yen } from "./format";
+import { addDays, date, dateTime, daysBetween, int, jstToday, pct, ratio, yen } from "./format";
 
 describe("format", () => {
   it("formats yen with separators", () => {
@@ -7,11 +7,9 @@ describe("format", () => {
     expect(yen(null)).toBe("—");
   });
 
-  it("formats compact numbers", () => {
-    expect(compactNumber(1_200_000)).toBe("1.2M");
-    expect(compactNumber(3_000_000)).toBe("3M");
-    expect(compactNumber(860_000)).toBe("860K");
-    expect(compactNumber(3200)).toBe("3,200");
+  it("never abbreviates large numbers", () => {
+    expect(yen(130_387_954)).toBe("¥130,387,954");
+    expect(int(22_834_932)).toBe("22,834,932");
   });
 
   it("formats rates with one decimal and dash for zero denominators", () => {

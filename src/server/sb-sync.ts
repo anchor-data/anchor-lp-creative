@@ -100,7 +100,10 @@ export async function syncPageVersions(sb: SquadBeyondClient, pageId: string): P
 
 /** One call: daily rows for a page over [startDate, endDate] (at most 30 days), plus new creatives. */
 export async function fetchPageRange(sb: SquadBeyondClient, page: PageRef, startDate: string, endDate: string): Promise<number> {
-  const rows = selectCreativeRows(await sb.getBranchOperation(page.id, startDate, endDate, page.media));
+  // Version totals come straight from version_summary; parameter rows only identify creatives.
+  const versionRows = await sb.getVersionDaily(page.id, startDate, endDate, page.media);
+  const paramRows = selectCreativeRows(await sb.getBranchOperation(page.id, startDate, endDate, page.media));
+  const rows = [...versionRows, ...paramRows];
   const now = new Date().toISOString();
   const metrics: InStatement[] = rows.map((r) => ({
     sql: `INSERT OR REPLACE INTO sb_metrics_daily (date, sb_version_id, sb_creative_id, media, spend, pv, click, ctr, cv, cvr, ctvr, cpa, mcv, mcvr, mcpa, fver, sver, fsver, oar, media_imp, media_ctr, media_cpm, media_cpc, raw_json, fetched_at)
@@ -108,7 +111,7 @@ export async function fetchPageRange(sb: SquadBeyondClient, page: PageRef, start
     args: [r.date, r.versionId, r.creativeId, r.media, r.spend, r.pv, r.click, r.ctr, r.cv, r.cvr, r.ctvr, r.cpa, r.mcv, r.mcvr, r.mcpa, r.fver, r.sver, r.fsver, r.oar, r.mediaImp, r.mediaCtr, r.mediaCpm, r.mediaCpc, JSON.stringify(r.raw), now],
   }));
   // Squad beyond has no creative master: register each ad parameter the first time it appears.
-  const creatives: InStatement[] = [...new Map(rows.map((r) => [r.creativeId, r.parameter])).entries()].map(([id, parameter]) => ({
+  const creatives: InStatement[] = [...new Map(paramRows.map((r) => [r.creativeId, r.parameter])).entries()].map(([id, parameter]) => ({
     sql: "INSERT INTO sb_creatives (id, page_id, name, parameter, raw_json, synced_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
     args: [id, page.id, parameter ?? "(パラメータなし)", parameter, JSON.stringify({ parameter }), now],
   }));

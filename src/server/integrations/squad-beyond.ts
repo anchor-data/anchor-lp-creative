@@ -3,7 +3,7 @@ import { getRawClient } from "../db/client";
 import { getEnv } from "../env";
 import { htmlToText } from "@/lib/domain/files";
 import {
-  SB_DEFAULT_BASE_URL, joinUrl, parseArticles, parseHtml, parseOperationRows, parsePagesResponse, parseRankingsResponse,
+  SB_DEFAULT_BASE_URL, joinUrl, parseArticles, parseHtml, parseOperationRows, parseVersionDailyRows, parsePagesResponse, parseRankingsResponse,
   parseFolderSearchResponse, parseUrlSearchResponse, parseVersionSummaryRow,
   type SbCreative, type SbFolder, type SbOperationRow, type SbPage, type SbRankedPage, type SbVersion, type SbVersionTotals,
 } from "./squad-beyond-mapping";
@@ -38,6 +38,8 @@ export interface SquadBeyondClient {
   getVersionTotals(pageId: string, versionId: string, startDate: string, endDate: string): Promise<Omit<SbVersionTotals, "days"> | null>;
   /** Daily rows for [startDate, endDate]; the API allows at most 30 days per call. */
   getBranchOperation(pageId: string, startDate: string, endDate: string, media: string): Promise<SbOperationRow[]>;
+  /** Daily rows per Version (all parameters combined) for [startDate, endDate]; at most 30 days per call. */
+  getVersionDaily(pageId: string, startDate: string, endDate: string, media: string): Promise<SbOperationRow[]>;
 }
 
 // Our own ceilings, below Squad beyond's 120/min and 20,000/day (spec 6-1).
@@ -148,6 +150,13 @@ class HttpSquadBeyondClient implements SquadBeyondClient {
       start_date: startDate, end_date: endDate, granularity: "total",
     });
     return parseVersionSummaryRow(body, versionId);
+  }
+
+  async getVersionDaily(pageId: string, startDate: string, endDate: string, media: string): Promise<SbOperationRow[]> {
+    const body = await this.get<unknown>(`branch_operations/ab_tests/${encodeURIComponent(pageId)}/version_summary`, {
+      start_date: startDate, end_date: endDate, granularity: "daily",
+    });
+    return parseVersionDailyRows(endDate, media, body);
   }
 
   async getBranchOperation(pageId: string, startDate: string, endDate: string, media: string): Promise<SbOperationRow[]> {

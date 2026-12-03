@@ -64,7 +64,7 @@ export interface CombinationDetail {
   createdBy: { id: string; name: string };
   createdAt: string;
   category: { id: string; name: string; parentId: string | null; parentName: string | null };
-  product: { id: string; name: string; clientName: string; targetGender: string | null; targetAge: string | null; targetPain: string | null; usp: string | null; offer: string | null };
+  product: { id: string; name: string; clientName: string; targetGender: string | null; targetAge: string | null; targetPain: string | null; priceRange: string | null; usp: string | null; offer: string | null };
   creative: { id: string; kind: "video" | "banner"; durationSec: number | null; width: number | null; height: number | null; mainCopy: string | null; script: ScriptScene[]; r2Key: string | null; sourceUrl: string | null; thumbnailKey: string | null; analysis: VideoAnalysis | null };
   article: { id: string; url: string; finalLpUrl: string | null; title: string | null; blocks: ArticleBlock[]; screenshotKey: string | null; fvKey: string | null; bodyText: string | null; preview: LpPreview | null };
   judge: JudgeResult | null;
@@ -83,6 +83,8 @@ export interface CombinationDetail {
   sb: { pageName: string | null; versionName: string | null; creativeName: string | null; fetchedAt: string | null } | null;
   dpro: { adId: string; advertiser: string | null; detailUrl: string | null; fetchedAt: string | null } | null;
   expressionHits: ExpressionHit[];
+  /** The single 手入力 period, when the numbers can be edited in place (null for linked data or several periods). */
+  editableMetrics: { spend: number | null; imp: number | null; click: number | null; pv: number | null; cv: number | null; mcv: number | null; fsver: number | null; oar: number | null } | null;
   deletedAt: string | null;
 }
 
@@ -198,10 +200,17 @@ export async function getTopVideos(id: string, limit = 5): Promise<TopVideo[]> {
   }));
 }
 
+async function loadEditableMetrics(id: string): Promise<CombinationDetail["editableMetrics"]> {
+  const res = await getRawClient().execute({ sql: "SELECT spend, imp, click, pv, cv, mcv, fsver, oar FROM manual_metrics WHERE combination_id = ?", args: [id] });
+  if (res.rows.length !== 1) return null;
+  const r = res.rows[0];
+  return { spend: num(r.spend), imp: num(r.imp), click: num(r.click), pv: num(r.pv), cv: num(r.cv), mcv: num(r.mcv), fsver: num(r.fsver), oar: num(r.oar) };
+}
+
 export async function getCombinationDetail(id: string, opts: { includeDeleted?: boolean } = {}): Promise<CombinationDetail> {
   const client = getRawClient();
   const res = await client.execute({
-    sql: `SELECT c.*, p.name p_name, p.client_name, p.target_gender, p.target_age, p.target_pain, p.usp, p.offer, p.category_id,
+    sql: `SELECT c.*, p.name p_name, p.client_name, p.target_gender, p.target_age, p.target_pain, p.usp, p.offer, p.price_range, p.category_id,
                  cat.name cat_name, cat.parent_id cat_parent, pc.name parent_name,
                  cr.kind, cr.duration_sec, cr.width, cr.height, cr.main_copy, cr.script_json, cr.r2_key, cr.source_url, cr.thumbnail_r2_key, cr.analysis_json,
                  a.url a_url, a.final_lp_url, a.title a_title, a.blocks_json, a.screenshot_r2_key, a.fv_r2_key, a.body_text, a.preview_json,
@@ -263,6 +272,7 @@ export async function getCombinationDetail(id: string, opts: { includeDeleted?: 
     ? { value: r.judge_manual as JudgeResult, reason: String(r.judge_manual_reason ?? ""), by: str(r.manual_by_name), at: String(r.judge_manual_at) }
     : null;
   const m = marketRes.rows[0];
+  const editableMetrics = r.metrics_source === "manual" ? await loadEditableMetrics(id) : null;
 
   return {
     id,
@@ -276,7 +286,7 @@ export async function getCombinationDetail(id: string, opts: { includeDeleted?: 
     createdBy: { id: String(r.created_by), name: String(r.creator_name ?? "—") },
     createdAt: String(r.created_at),
     category: { id: categoryId, name: String(r.cat_name), parentId: str(r.cat_parent), parentName: str(r.parent_name) },
-    product: { id: String(r.product_id), name: String(r.p_name), clientName: String(r.client_name), targetGender: str(r.target_gender), targetAge: str(r.target_age), targetPain: str(r.target_pain), usp: str(r.usp), offer: str(r.offer) },
+    product: { id: String(r.product_id), name: String(r.p_name), clientName: String(r.client_name), targetGender: str(r.target_gender), targetAge: str(r.target_age), targetPain: str(r.target_pain), priceRange: str(r.price_range), usp: str(r.usp), offer: str(r.offer) },
     creative: { id: String(r.creative_id), kind: r.kind as "video" | "banner", durationSec: num(r.duration_sec), width: num(r.width), height: num(r.height), mainCopy: str(r.main_copy), script, r2Key: str(r.r2_key), sourceUrl: str(r.source_url), thumbnailKey: str(r.thumbnail_r2_key), analysis: parseVideoAnalysis(r.analysis_json) },
     article: { id: String(r.article_id), url: String(r.a_url), finalLpUrl: str(r.final_lp_url), title: str(r.a_title), blocks, screenshotKey: str(r.screenshot_r2_key), fvKey: str(r.fv_r2_key), bodyText: str(r.body_text), preview: parseLpPreview(r.preview_json) },
     judge: origin === "market" ? null : finalJudge(manual?.value as "hit" | "fair" | "miss" | null ?? null, judgeAuto),
@@ -297,6 +307,7 @@ export async function getCombinationDetail(id: string, opts: { includeDeleted?: 
       { メインコピー: str(r.main_copy), 台本: script.map((s) => [s.narration, s.telop].filter(Boolean).join(" ")).join("\n"), 記事タイトル: str(r.a_title), 記事本文: str(r.body_text) },
       dict,
     ),
+    editableMetrics,
     deletedAt: str(r.deleted_at),
   };
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SB_ALL_CREATIVES } from "../../lib/domain/sb-creative";
 
 // Pure request/response mapping for the Squad beyond public API
 // (https://public-api.squadbeyond.com/api-docs/v1/swagger.yaml). Kept free of
@@ -305,6 +306,26 @@ export function parseOperationRows(pageId: string, date: string, media: string, 
     cpa: r.cpa, mcv: r.click, mcvr: r.ctr, mcpa: r.mcpa,
     fver: r.fver, sver: r.sver, fsver: r.fsver, oar: r.oar,
     mediaImp: r.media_imp, mediaCtr: r.media_ctr, mediaCpm: r.media_cpm, mediaCpc: r.media_cpc,
+    raw: r as unknown,
+  }] : []);
+}
+
+/**
+ * /branch_operations/.../version_summary (granularity=daily): one exact row per Version per day.
+ * Stored under the "all parameters" key so a Version total never has to be rebuilt from parameter rows
+ * (which repeat the same traffic under every utm_* key). The API has no media IMP/CTR/CPM/CPC per Version.
+ */
+export function parseVersionDailyRows(date: string, media: string, body: unknown): SbOperationRow[] {
+  return operationResponseSchema.parse(body).rows.flatMap((r) => r.article_uid ? [{
+    date: r.date ?? date,
+    versionId: r.article_uid,
+    creativeId: SB_ALL_CREATIVES,
+    parameter: null,
+    media,
+    spend: r.ad_spending, pv: r.pv, click: r.click, ctr: r.ctr, cv: r.cv, cvr: r.cvr, ctvr: r.ctvr,
+    cpa: r.cpa, mcv: r.click, mcvr: r.ctr, mcpa: r.mcpa,
+    fver: r.fver, sver: r.sver, fsver: r.fsver, oar: r.oar,
+    mediaImp: null, mediaCtr: null, mediaCpm: null, mediaCpc: null,
     raw: r as unknown,
   }] : []);
 }

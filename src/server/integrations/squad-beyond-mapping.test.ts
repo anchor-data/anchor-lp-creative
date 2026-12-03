@@ -15,6 +15,7 @@ import {
   isSbResolvableUrl,
   sbVersionUrl,
   parseOperationRows,
+  parseVersionDailyRows,
   parsePagesResponse,
   parseRankingsResponse,
   parseFolderSearchResponse,
@@ -258,5 +259,21 @@ describe("version totals", () => {
       { spend: 300, pv: 300, mcv: 30, cv: 3, fsver: 60, oar: null },
     ], 60);
     expect(t).toEqual({ spend: 400, pv: 400, mcv: 40, cv: 4, fsver: 57.5, oar: 10, days: 60 });
+  });
+});
+
+describe("parseVersionDailyRows", () => {
+  const body = { rows: [
+    { date: "2026-12-02", article_uid: "v1", ad_spending: 174923, pv: 579, click: 79, ctr: 13.64, cv: 22, cvr: 27.85, ctvr: 3.8, cpa: 7951.05, mcpa: 2214.22, fver: 44.56, sver: 3.23, fsver: 47.78, oar: 14.51, media_imp: null },
+    { date: "2026-12-02", article_uid: null, ad_spending: 1 },
+  ] };
+
+  it("stores the API's exact Version row under the all-parameters key; click is the MCV", () => {
+    const rows = parseVersionDailyRows("2026-12-02", "meta", body);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      date: "2026-12-02", versionId: "v1", creativeId: "*", parameter: null, media: "meta",
+      spend: 174923, pv: 579, mcv: 79, mcvr: 13.64, cv: 22, cpa: 7951.05, mcpa: 2214.22, mediaImp: null,
+    });
   });
 });

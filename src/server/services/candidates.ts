@@ -71,7 +71,7 @@ export async function listSbCandidates(filter: SbCandidateFilter): Promise<{ ite
   });
   const res = await getRawClient().execute({
     sql: `SELECT sc.*, v.page_id, v.name vname, v.url vurl, sp.name pname, cr.name cname,
-                 (SELECT COUNT(DISTINCT m.sb_creative_id) FROM sb_metrics_daily m WHERE m.sb_version_id = sc.sb_version_id AND m.media = sc.media) n_params,
+                 (SELECT COUNT(DISTINCT m.sb_creative_id) FROM sb_metrics_daily m WHERE m.sb_version_id = sc.sb_version_id AND m.media = sc.media AND m.sb_creative_id <> '*') n_params,
                  t.spend t_spend, t.cv t_cv, t.mcv t_mcv, t.base t_base, t.fsver t_fsver, t.oar t_oar
           FROM sb_candidates sc LEFT JOIN sb_versions v ON v.id = sc.sb_version_id
           LEFT JOIN (

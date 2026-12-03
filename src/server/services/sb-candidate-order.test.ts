@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SB_CANDIDATE_ORDER } from "./sb-candidate-order";
 
-// Runs the real migrations on an in-memory database: the Version-total view (0005) and the list order.
+// Runs the real migrations on an in-memory database: the Version-total view (0005/0007) and the list order.
 
 let db: Client;
 
@@ -42,21 +42,17 @@ beforeEach(async () => {
 afterEach(() => db.close());
 
 describe("sb_metrics_keyed", () => {
-  it("adds a '*' row per day that sums every parameter of the Version × media", async () => {
-    await insertMetrics("v1", "smartnews", [
-      { date: "2026-11-01", creative: "p1", spend: 300, pv: 100, cv: 1, fsver: 10 },
-      { date: "2026-11-01", creative: "p2", spend: 200, pv: 300, cv: 0, fsver: 30 },
-      { date: "2026-11-02", creative: "p1", spend: 500, pv: 100, cv: 2, fsver: null },
+  it("returns the stored '*' row as is, without adding parameter rows up (they repeat the same traffic under every utm key)", async () => {
+    await insertMetrics("v1", "meta", [
+      { date: "2026-11-01", creative: "*", spend: 500, pv: 400, cv: 1, fsver: 25 },
+      { date: "2026-11-01", creative: "utm_id=1", spend: 500, pv: 400, cv: 1, fsver: 25 },
+      { date: "2026-11-01", creative: "utm_source=x", spend: 500, pv: 400, cv: 1, fsver: 25 },
     ]);
     const res = await db.execute({
       sql: "SELECT date, spend, pv, cv, fsver FROM sb_metrics_keyed WHERE sb_version_id = 'v1' AND sb_creative_id = '*' ORDER BY date",
       args: [],
     });
-    expect(res.rows.map((r) => ({ ...r }))).toEqual([
-      // fsver is PV-weighted: (10×100 + 30×300) / 400 = 25
-      { date: "2026-11-01", spend: 500, pv: 400, cv: 1, fsver: 25 },
-      { date: "2026-11-02", spend: 500, pv: 100, cv: 2, fsver: null },
-    ]);
+    expect(res.rows.map((r) => ({ ...r }))).toEqual([{ date: "2026-11-01", spend: 500, pv: 400, cv: 1, fsver: 25 }]);
   });
 
   it("still returns each parameter's own rows", async () => {
@@ -73,7 +69,7 @@ describe("SB_CANDIDATE_ORDER", () => {
             VALUES (?, ?, '*', 'smartnews', ?, '{}', '2026-11-01', '2026-11-01')`,
       args: [id, `v-${id}`, judge],
     });
-    await insertMetrics(`v-${id}`, "smartnews", [{ date: "2026-11-01", creative: "p", spend, pv: mcv * 2, cv, fsver: null }]);
+    await insertMetrics(`v-${id}`, "smartnews", [{ date: "2026-11-01", creative: "*", spend, pv: mcv * 2, cv, fsver: null }]);
   }
 
   async function ordered(): Promise<string[]> {

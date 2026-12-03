@@ -1,5 +1,5 @@
 "use client";
-// STEP3 記事LP (Figma 5-3). AI decomposes the article into blocks as soon as the body is available.
+// STEP3 記事LP (Figma 5-3). Blocks are split by AI after the final 登録する (they can also be typed here).
 import { useEffect, useRef, useState } from "react";
 import { ARTICLE_BLOCK_TYPES, blockLabel } from "@/lib/domain/constants";
 import { Button, Field, Input, Select, Textarea } from "@/components/ui";
@@ -38,26 +38,11 @@ const SOURCE_FIELDS = { url: "", title: "", bodyText: "", blocks: [], preview: n
 
 export function ArticleStep({ state, update, errors }: StepProps) {
   const a = state.article;
-  const toast = useToast();
-  const [decomposing, setDecomposing] = useState(false);
   const set = (patch: Partial<FormState["article"]>) => update((s) => ({ ...s, article: { ...s.article, ...patch } }));
 
-  const decompose = async (body: string) => {
-    if (!body.trim()) return;
-    setDecomposing(true);
-    try {
-      const res = await api<{ items: BlockRow[] }>("/api/ai/article-blocks", { method: "POST", json: { body } });
-      set({ blocks: res.items });
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setDecomposing(false);
-    }
-  };
   /** New body text arrived from the source: keep it and let AI split it into blocks. */
   const onBody = (patch: Partial<FormState["article"]>) => {
     set({ ...patch, blocks: [] });
-    if (patch.bodyText) void decompose(patch.bodyText);
   };
   const switchSource = (source: FormState["article"]["source"]) => {
     if (source !== a.source) set({ ...SOURCE_FIELDS, source });
@@ -86,7 +71,7 @@ export function ArticleStep({ state, update, errors }: StepProps) {
 
       <div className="grid gap-4 md:grid-cols-[260px_1fr]">
         <ScreenshotPanel state={state} set={set} />
-        <BlockEditor state={state} set={set} decomposing={decomposing} onDecompose={() => decompose(a.bodyText)} />
+        <BlockEditor state={state} set={set} />
       </div>
 
       <details className="text-sm">
@@ -300,7 +285,7 @@ function ScreenshotPanel({ state, set }: Pick<SourceProps, "state" | "set">) {
   );
 }
 
-function BlockEditor({ state, set, decomposing, onDecompose }: Pick<SourceProps, "state" | "set"> & { decomposing: boolean; onDecompose: () => void }) {
+function BlockEditor({ state, set }: Pick<SourceProps, "state" | "set">) {
   const blocks = state.article.blocks;
   const [editing, setEditing] = useState<number | null>(null);
   const setBlock = (i: number, patch: Partial<BlockRow>) => set({ blocks: blocks.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
@@ -315,12 +300,11 @@ function BlockEditor({ state, set, decomposing, onDecompose }: Pick<SourceProps,
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-sm font-bold">{decomposing ? "AIが記事の構成を分解しています…" : "記事の構成（AIで分解・修正できます）"}</p>
-        <button type="button" className="text-xs underline disabled:text-ink-4" onClick={onDecompose} disabled={decomposing || !state.article.bodyText.trim()}>AIで分解し直す</button>
+        <p className="text-sm font-bold">記事の構成（任意・修正できます）</p>
       </div>
       <p className="text-xs text-ink-3 mb-2">矢印で順番、クリックで種類と見出しを変更できます</p>
-      {blocks.length === 0 && !decomposing ? (
-        <p className="text-sm text-ink-4 border border-dashed border-line-2 px-3 py-6 text-center">本文を取得すると、AIが構成ブロックに分解します</p>
+      {blocks.length === 0 ? (
+        <p className="text-sm text-ink-4 border border-dashed border-line-2 px-3 py-6 text-center">構成ブロックは、最後に「登録する」を押した後にAIが自動で分解します（ここで手入力もできます）</p>
       ) : null}
       <ol className="flex flex-col gap-1.5">
         {blocks.map((b, i) => (

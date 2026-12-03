@@ -25,7 +25,13 @@ async function assertRequiredTags(tagIds: readonly string[]): Promise<void> {
 }
 
 /** POST /api/registrations: product → memo in one transaction, then judge + index (spec ch.10). */
-export async function register(user: CurrentUser, input: RegistrationInput): Promise<{ combinationId: string }> {
+export interface RegistrationResult {
+  combinationId: string;
+  /** Newly created records whose AI analysis the browser must now run (null = nothing to analyze). */
+  analysis: { creativeId: string | null; articleId: string | null };
+}
+
+export async function register(user: CurrentUser, input: RegistrationInput): Promise<RegistrationResult> {
   const client = getRawClient();
   const now = new Date().toISOString();
   const tagIds = [...new Set([...input.tags.tagIds, ...input.tags.aiTagIds])];
@@ -55,6 +61,8 @@ export async function register(user: CurrentUser, input: RegistrationInput): Pro
 
   // 2. Creative (F-12: same file hash must reuse the existing creative)
   let creativeId: string;
+  let analyzeCreative = false;
+  let analyzeArticle = false;
   const c = input.creative;
   if (c.existingId) {
     creativeId = c.existingId;
@@ -64,10 +72,11 @@ export async function register(user: CurrentUser, input: RegistrationInput): Pro
       if (dup) throw new ApiError("DUPLICATE", "同じファイルのクリエイティブが登録済みです。既存のクリエイティブを使ってください", [{ field: "creative", reason: "duplicate_file", existingId: String(dup.id) }]);
     }
     creativeId = ulid();
+    analyzeCreative = c.kind === "video" && !c.analysis && Boolean(c.r2Key || c.sourceUrl);
     statements.push({
-      sql: `INSERT INTO creatives (id, product_id, kind, r2_key, source_url, file_sha256, thumbnail_r2_key, duration_sec, width, height, main_copy, script_json, sb_creative_id, analysis_json, created_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [creativeId, productId, c.kind, c.r2Key ?? null, c.sourceUrl || null, c.fileSha256 ?? null, c.thumbnailKey ?? null, c.durationSec ?? null, c.width ?? null, c.height ?? null, c.mainCopy ?? null, c.script.length ? JSON.stringify(c.script) : null, c.sbCreativeId ?? input.combination.sbCreativeId ?? null, c.analysis ? JSON.stringify(c.analysis) : null, user.id, now, now],
+      sql: `INSERT INTO creatives (id, product_id, kind, r2_key, source_url, file_sha256, thumbnail_r2_key, duration_sec, width, height, main_copy, script_json, sb_creative_id, analysis_json, analysis_status, created_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [creativeId, productId, c.kind, c.r2Key ?? null, c.sourceUrl || null, c.fileSha256 ?? null, c.thumbnailKey ?? null, c.durationSec ?? null, c.width ?? null, c.height ?? null, c.mainCopy ?? null, c.script.length ? JSON.stringify(c.script) : null, c.sbCreativeId ?? input.combination.sbCreativeId ?? null, c.analysis ? JSON.stringify(c.analysis) : null, analyzeCreative ? "analyzing" : null, user.id, now, now],
     });
     statements.push(audit("creative", creativeId, { kind: c.kind, r2Key: c.r2Key, sourceUrl: c.sourceUrl }));
   }
@@ -79,10 +88,11 @@ export async function register(user: CurrentUser, input: RegistrationInput): Pro
     articleId = a.existingId;
   } else {
     articleId = ulid();
+    analyzeArticle = a.blocks.length === 0;
     statements.push({
-      sql: `INSERT INTO articles (id, product_id, url, final_lp_url, title, screenshot_r2_key, fv_r2_key, body_text, blocks_json, sb_page_id, sb_version_id, preview_json, captured_at, created_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [articleId, productId, a.url, a.finalLpUrl || null, a.title ?? null, a.screenshotKey ?? null, a.fvKey ?? null, a.bodyText ?? null, JSON.stringify(a.blocks), a.sbPageId ?? null, a.sbVersionId ?? input.combination.sbVersionId ?? null, a.preview ? JSON.stringify(a.preview) : null, a.screenshotKey || a.bodyText || a.preview ? now : null, user.id, now, now],
+      sql: `INSERT INTO articles (id, product_id, url, final_lp_url, title, screenshot_r2_key, fv_r2_key, body_text, blocks_json, sb_page_id, sb_version_id, preview_json, analysis_status, captured_at, created_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [articleId, productId, a.url, a.finalLpUrl || null, a.title ?? null, a.screenshotKey ?? null, a.fvKey ?? null, a.bodyText ?? null, JSON.stringify(a.blocks), a.sbPageId ?? null, a.sbVersionId ?? input.combination.sbVersionId ?? null, a.preview ? JSON.stringify(a.preview) : null, analyzeArticle ? "analyzing" : null, a.screenshotKey || a.bodyText || a.preview ? now : null, user.id, now, now],
     });
     statements.push(audit("article", articleId, { url: a.url, title: a.title }));
   }
@@ -151,7 +161,7 @@ export async function register(user: CurrentUser, input: RegistrationInput): Pro
   // Judge and index right away; failures are picked up by J-07 / J-09.
   await recomputeJudgments({ ids: [combinationId], userId: user.id }).catch(logWarn("judge after register"));
   await refreshSearchIndex([combinationId]).catch(logWarn("index after register"));
-  return { combinationId };
+  return { combinationId, analysis: { creativeId: analyzeCreative ? creativeId : null, articleId: analyzeArticle ? articleId : null } };
 }
 
 function logWarn(msg: string) {

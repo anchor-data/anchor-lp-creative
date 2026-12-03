@@ -5,7 +5,7 @@ import type { Recommendation, PlaybookRef } from "@/server/services/recommendati
 import type { GenOptions, Plan, ProductInput } from "@/lib/domain/plan";
 import { productInputSchema } from "@/lib/domain/plan";
 import { mediaLabel } from "@/lib/domain/constants";
-import { yen, yenCompact } from "@/lib/format";
+import { yen } from "@/lib/format";
 import { Button, Checkbox, Field, Input, LegalNote, Select, Textarea } from "@/components/ui";
 import { api, errorMessage, postSse, type SseEvent } from "@/components/client";
 import { useToast } from "@/components/toast";
@@ -241,7 +241,7 @@ export function GenerateWorkspace({ categories, refId, initial, canLink }: { cat
                     <div className="min-w-0">
                       <a href={`/combinations/${r.id}`} target="_blank" rel="noreferrer" className="text-sm font-bold leading-snug hover:underline">{r.title}</a>
                       <p className="text-[11px] text-ink-3 mt-1">
-                        {r.origin === "own" ? `自社実績・CPA ${yen(r.cpa)}` : `市場事例・推定消化額 ${yenCompact(r.estSpend)}${r.deliveryDays ? `・配信${r.deliveryDays}日` : ""}`}・{mediaLabel(r.media)}
+                        {r.origin === "own" ? `自社実績・CPA ${yen(r.cpa)}` : `市場事例・推定消化額 ${yen(r.estSpend)}${r.deliveryDays ? `・配信${r.deliveryDays}日` : ""}`}・{mediaLabel(r.media)}
                       </p>
                       <p className="text-[11px] text-ink-4 mt-0.5">{r.reason}</p>
                     </div>

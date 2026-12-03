@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { DproCandidate } from "@/server/services/candidates";
 import { mediaLabel } from "@/lib/domain/constants";
-import { yenCompact } from "@/lib/format";
+import { yen } from "@/lib/format";
 import { Button, Checkbox, Select } from "@/components/ui";
 import { api, errorMessage } from "@/components/client";
 import { useToast } from "@/components/toast";
@@ -65,7 +65,7 @@ export function ImportList({ items, categories }: { items: DproCandidate[]; cate
               </div>
             </div>
             <dl className="grid grid-cols-3 gap-x-8 text-sm shrink-0">
-              <div><dt className="text-xs text-ink-3">推定消化額</dt><dd className="font-bold">{yenCompact(c.estSpend)}</dd></div>
+              <div><dt className="text-xs text-ink-3">推定消化額</dt><dd className="font-bold">{yen(c.estSpend)}</dd></div>
               <div><dt className="text-xs text-ink-3">配信日数</dt><dd className="font-bold">{c.deliveryDays ?? "—"}日</dd></div>
               <div><dt className="text-xs text-ink-3">記事LP判定</dt><dd className={`font-bold ${c.lpType === "product" ? "text-red" : ""}`}>{c.lpType ? LP_LABEL[c.lpType] : "—"}</dd></div>
             </dl>

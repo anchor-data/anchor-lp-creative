@@ -6,7 +6,7 @@ import { ApiError } from "@/server/http";
 import { getCombinationDetail, getTopVideos, type CombinationDetail, type TopVideo } from "@/server/services/combination-detail";
 import { blockLabel, JUDGE_LABEL } from "@/lib/domain/constants";
 import { can, canDelete } from "@/lib/domain/permissions";
-import { compactNumber, date, dateTime, int, pct, yen } from "@/lib/format";
+import { date, dateTime, int, pct, yen } from "@/lib/format";
 import { Card, CardTitle, Chip, JudgeBadge, LinkButton, MarketJudgeBadge, MediaBadge, SourceBadge, StatTile } from "@/components/ui";
 import { DetailActions, JudgeBasisLine, MemoComposer } from "./detail-client";
 import { ArticleAnalyzeButton, CreativeAnalysisPanel } from "./media-panels";
@@ -108,7 +108,7 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
           <StatTile label="推定消化額" value={yen(d.market?.estSpend ?? null)} note="推定値" />
           <StatTile label="配信日数" value={d.market?.deliveryDays !== null && d.market?.deliveryDays !== undefined ? `${d.market.deliveryDays}日` : "—"} note="推定値" />
-          <StatTile label="再生数" value={compactNumber(d.market?.views ?? null)} note="推定値" />
+          <StatTile label="再生数" value={int(d.market?.views ?? null)} note="推定値" />
           <StatTile label="取得日" value={date(d.market?.snapshotDate ?? null)} />
         </div>
       )}

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { CardRow } from "@/server/services/combination-list";
-import { compactNumber, pct, yen, yenCompact } from "@/lib/format";
+import { int, pct, yen } from "@/lib/format";
 import { JudgeBadge, MarketJudgeBadge, MediaBadge, SourceBadge } from "./ui";
 import { DriveThumb } from "./drive-embed";
 
@@ -24,9 +24,9 @@ function Thumb({ src, label, dashed, driveUrl, fitWidth }: { src: string | null;
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex-1 min-w-0">
+    <div className="@container flex-1 min-w-0">
       <p className="text-xs text-ink-3">{label}</p>
-      <p className="text-base font-bold truncate">{value}</p>
+      <p className="text-[clamp(0.75rem,12cqw,1rem)] leading-tight font-bold break-all">{value}</p>
     </div>
   );
 }
@@ -53,15 +53,15 @@ export function GalleryCard({ row }: { row: CardRow }) {
       <div className="flex gap-2 border-t border-line-3 pt-3">
         {row.origin === "own" ? (
           <>
-            <Metric label="配信金額" value={yenCompact(row.spend)} />
+            <Metric label="配信金額" value={yen(row.spend)} />
             <Metric label="CPA" value={yen(row.cpa)} />
             <Metric label="mCVR" value={pct(row.mcvr)} />
           </>
         ) : (
           <>
-            <Metric label="推定消化額" value={yenCompact(row.estSpend)} />
+            <Metric label="推定消化額" value={yen(row.estSpend)} />
             <Metric label="配信日数" value={row.deliveryDays !== null ? `${row.deliveryDays}日` : "—"} />
-            <Metric label="再生数" value={compactNumber(row.views)} />
+            <Metric label="再生数" value={int(row.views)} />
           </>
         )}
       </div>

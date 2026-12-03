@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { combinationEditSchema, nextManualJudge, type ManualJudgeState } from "./combination-edit";
+import { combinationEditSchema, manualMetricsEditSchema, nextManualJudge, type ManualJudgeState } from "./combination-edit";
 
 const VALID = {
   updatedAt: "2026-11-27T00:00:00Z", productName: " Aurelie. ", categoryId: "cat-skin", articleTitle: "4/19首_母の日シミ追加",
@@ -51,5 +51,37 @@ describe("nextManualJudge", () => {
   it("stamps a first manual judgment", () => {
     const none: ManualJudgeState = { judge: null, reason: null, by: null, at: null };
     expect(nextManualJudge(none, "fair", "", "u-new", NOW)).toEqual({ judge: "fair", reason: null, by: "u-new", at: NOW });
+  });
+});
+
+describe("combinationEditSchema: numbers and other info", () => {
+  const METRICS = { spend: 1627712, imp: null, click: 9184, pv: 9184, cv: 182, mcv: 684, fsver: 53.87, oar: 12.6 };
+  const PRODUCT = { clientName: "アミノセルス製薬株式会社", targetGender: "女性", targetAge: "40代〜50代", targetPain: "シワ", priceRange: "", offer: "", usp: "" };
+
+  it("stays valid without the optional sections (older clients)", () => {
+    const r = combinationEditSchema.parse(VALID);
+    expect(r.metrics).toBeUndefined();
+    expect(r.product).toBeUndefined();
+  });
+
+  it("accepts metrics, product details, main copy and an empty final LP URL", () => {
+    const r = combinationEditSchema.safeParse({ ...VALID, metrics: METRICS, product: PRODUCT, mainCopy: " コピー ", finalLpUrl: "" });
+    expect(r.success).toBe(true);
+    expect(r.data?.mainCopy).toBe("コピー");
+  });
+
+  it("requires spend and CV, and rejects fractions, negatives and out-of-range rates", () => {
+    expect(manualMetricsEditSchema.safeParse({ ...METRICS, spend: null }).success).toBe(false);
+    expect(manualMetricsEditSchema.safeParse({ ...METRICS, cv: null }).success).toBe(false);
+    expect(manualMetricsEditSchema.safeParse({ ...METRICS, cv: 1.5 }).success).toBe(false);
+    expect(manualMetricsEditSchema.safeParse({ ...METRICS, pv: -1 }).success).toBe(false);
+    expect(manualMetricsEditSchema.safeParse({ ...METRICS, oar: 120 }).success).toBe(false);
+  });
+
+  it("reports metric errors under the field path and rejects a blank client or non-https LP URL", () => {
+    const m = combinationEditSchema.safeParse({ ...VALID, metrics: { ...METRICS, spend: null } });
+    expect(m.error?.issues[0].path).toEqual(["metrics", "spend"]);
+    expect(combinationEditSchema.safeParse({ ...VALID, product: { ...PRODUCT, clientName: "  " } }).success).toBe(false);
+    expect(combinationEditSchema.safeParse({ ...VALID, finalLpUrl: "http://example.com" }).success).toBe(false);
   });
 });

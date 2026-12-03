@@ -44,6 +44,8 @@ export function GalleryCard({ row }: { row: CardRow }) {
         <SourceBadge origin={row.origin} long />
         {row.origin === "market" ? <MarketJudgeBadge /> : <JudgeBadge judge={row.judge} manual={row.judgeManual} />}
         <MediaBadge media={row.media} />
+        {row.analysis === "analyzing" ? <span className="inline-flex items-center gap-1 text-xs font-bold px-1.5 py-0.5 bg-orange-tint border border-orange" role="status"><span className="inline-block size-2 rounded-full bg-orange animate-pulse" aria-hidden />AI分析中</span> : null}
+        {row.analysis === "failed" ? <span className="text-xs font-bold px-1.5 py-0.5 border border-red text-red">AI分析できませんでした</span> : null}
       </div>
       <p className="text-base font-bold leading-normal line-clamp-2">
         {row.productName} × 記事「{row.articleTitle ?? "（無題）"}」

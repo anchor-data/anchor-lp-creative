@@ -4,10 +4,8 @@ import { useRef, useState, type DragEvent } from "react";
 import { Button, Field, Input } from "@/components/ui";
 import { errorMessage } from "@/components/client";
 import { useToast } from "@/components/toast";
-import { useConfirm } from "@/components/confirm";
 import type { FormState, ScriptRow } from "../form-state";
 import { DriveEmbed } from "@/components/drive-embed";
-import { VideoAnalysisView, VideoAnalyzer, type AnalyzedVideo } from "@/components/video-analysis/analyzer";
 import { driveFileId } from "@/lib/domain/drive";
 import { SectionLabel, Toggle, ToggleGroup, upload, type StepProps } from "./shared";
 
@@ -67,7 +65,6 @@ interface Pending {
 export function CreativeStep({ state, update, errors }: StepProps) {
   const c = state.creative;
   const toast = useToast();
-  const confirm = useConfirm();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -112,22 +109,6 @@ export function CreativeStep({ state, update, errors }: StepProps) {
     void onFile(e.dataTransfer.files?.[0]);
   };
 
-  const onAnalyzed = async ({ analysis, thumbnailKey, width, height }: AnalyzedVideo) => {
-    const rows: ScriptRow[] = analysis.scenes.map((sc) => ({ from: String(sc.from), to: String(sc.to), narration: sc.narration, telop: sc.telop, visual: sc.visual }));
-    const replace = rows.length > 0 && (c.script.length === 0 || await confirm({ title: "台本をAIの解析結果で置き換えますか？", message: "「置き換えない」を選ぶと、今の台本はそのまま残ります。", confirmLabel: "置き換える", cancelLabel: "置き換えない" }));
-    update((st) => ({
-      ...st,
-      creative: {
-        ...st.creative,
-        analysis,
-        script: replace ? rows : st.creative.script,
-        durationSec: st.creative.durationSec || (analysis.durationSec ? analysis.durationSec.toFixed(1) : ""),
-        width: st.creative.width || (width ? String(width) : ""),
-        height: st.creative.height || (height ? String(height) : ""),
-        thumbnailKey: st.creative.thumbnailKey || thumbnailKey || "",
-      },
-    }));
-  };
   const isDrive = Boolean(driveFileId(c.sourceUrl));
 
   const setRow = (i: number, patch: Partial<ScriptRow>) => set({ script: c.script.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
@@ -216,18 +197,7 @@ export function CreativeStep({ state, update, errors }: StepProps) {
       </Field>
 
       {kind === "video" ? (
-        <div className="flex flex-col gap-2.5 border border-line bg-canvas px-4 py-3.5">
-          <SectionLabel>動画の解析（AI）</SectionLabel>
-          <p className="text-xs text-ink-3">音声の文字起こしと画面のフレームから、台本・フック・訴求ポイントを作ります。台本は下に入ります。</p>
-          <VideoAnalyzer
-            source={{ r2Key: c.r2Key || null, url: c.r2Key ? null : c.sourceUrl || null }}
-            mainCopy={c.mainCopy}
-            productName={state.product.name || state.product.label}
-            hasResult={Boolean(c.analysis)}
-            onAnalyzed={onAnalyzed}
-          />
-          {c.analysis ? <VideoAnalysisView analysis={c.analysis} /> : null}
-        </div>
+        <p className="text-xs text-ink-3 border border-line bg-canvas px-4 py-3">動画のAI解析（台本・フック・訴求ポイント）は、最後に「登録する」を押した後で自動で始まります。台本を入力しておくと、解析結果では上書きしません。</p>
       ) : null}
 
       {kind === "video" ? (

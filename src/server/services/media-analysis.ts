@@ -55,7 +55,7 @@ export async function saveCreativeAnalysis(user: CurrentUser, creativeId: string
   await client.batch([
     {
       sql: `UPDATE creatives SET analysis_json = ?,
-              script_json = CASE WHEN ? THEN ? ELSE script_json END,
+              script_json = CASE WHEN ? THEN ? ELSE script_json END, analysis_status = NULL,
               duration_sec = COALESCE(duration_sec, ?), width = COALESCE(width, ?), height = COALESCE(height, ?),
               thumbnail_r2_key = COALESCE(thumbnail_r2_key, ?), updated_at = ?
             WHERE id = ?`,
@@ -91,6 +91,21 @@ async function articleSource(row: Record<string, unknown>): Promise<{ text: stri
 
 /** LP analysis: makes sure body text and preview exist, then decomposes the body into blocks. */
 export async function analyzeArticle(user: CurrentUser, articleId: string): Promise<ArticleAnalysisResult> {
+  try {
+    return await runArticleAnalysis(user, articleId);
+  } catch (err) {
+    await markAnalysisFailed("article", articleId).catch(logWarn("mark article analysis failed"));
+    throw err;
+  }
+}
+
+/** Records that an analysis run did not finish (the gallery shows it instead of 分析中). */
+export async function markAnalysisFailed(kind: "creative" | "article", id: string): Promise<void> {
+  const table = kind === "creative" ? "creatives" : "articles";
+  await getRawClient().execute({ sql: `UPDATE ${table} SET analysis_status = 'failed' WHERE id = ? AND analysis_status = 'analyzing'`, args: [id] });
+}
+
+async function runArticleAnalysis(user: CurrentUser, articleId: string): Promise<ArticleAnalysisResult> {
   const client = getRawClient();
   const row = (await client.execute({ sql: "SELECT id, url, body_text, preview_json, sb_version_id FROM articles WHERE id = ? AND deleted_at IS NULL", args: [articleId] })).rows[0];
   if (!row) throw notFound("記事LP");
@@ -100,7 +115,7 @@ export async function analyzeArticle(user: CurrentUser, articleId: string): Prom
   const now = new Date().toISOString();
   await client.batch([
     {
-      sql: "UPDATE articles SET blocks_json = ?, body_text = COALESCE(body_text, ?), preview_json = COALESCE(?, preview_json), captured_at = COALESCE(captured_at, ?), updated_at = ? WHERE id = ?",
+      sql: "UPDATE articles SET blocks_json = ?, analysis_status = NULL, body_text = COALESCE(body_text, ?), preview_json = COALESCE(?, preview_json), captured_at = COALESCE(captured_at, ?), updated_at = ? WHERE id = ?",
       args: [JSON.stringify(blocks), text, preview ? JSON.stringify(preview) : null, now, now, articleId],
     },
     audit(user, "article", articleId, { blocks: blocks.length, preview: Boolean(preview) }, now),

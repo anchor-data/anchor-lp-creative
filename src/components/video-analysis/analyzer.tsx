@@ -2,23 +2,12 @@
 // 「AIで動画を解析」 button + result view, shared by the wizard (STEP2) and the detail page.
 import { useState } from "react";
 import { Button } from "@/components/ui";
-import { api, errorMessage } from "@/components/client";
+import { errorMessage } from "@/components/client";
 import { useToast } from "@/components/toast";
 import type { VideoAnalysis } from "@/lib/domain/video-analysis";
-import { captureVideo } from "./capture";
+import { runVideoAnalysis, videoSrc, type AnalysisPhase, type AnalyzedVideo, type VideoSource } from "./run";
 
-export interface VideoSource {
-  r2Key?: string | null;
-  url?: string | null;
-}
-
-export interface AnalyzedVideo {
-  analysis: VideoAnalysis;
-  /** First-frame thumbnail uploaded to R2 (null when the upload failed). */
-  thumbnailKey: string | null;
-  width: number;
-  height: number;
-}
+export { videoSrc, type AnalyzedVideo, type VideoSource };
 
 interface VideoAnalyzerProps {
   source: VideoSource;
@@ -28,68 +17,17 @@ interface VideoAnalyzerProps {
   onAnalyzed: (result: AnalyzedVideo) => Promise<void> | void;
 }
 
-type Phase = { kind: "idle" } | { kind: "capture"; ratio: number } | { kind: "upload" } | { kind: "analyze" };
-
-/** Same-origin stream for the source (R2 file or proxied URL). */
-export function videoSrc(source: VideoSource): string | null {
-  if (source.r2Key) return `/api/files/${source.r2Key}`;
-  if (source.url && /^https?:\/\//.test(source.url)) return `/api/creatives/source?url=${encodeURIComponent(source.url)}`;
-  return null;
-}
-
-async function uploadThumb(blob: Blob): Promise<string | null> {
-  const fd = new FormData();
-  fd.set("purpose", "screenshot");
-  fd.set("file", new File([blob], "thumb.jpg", { type: "image/jpeg" }));
-  try {
-    const res = await api<{ key: string }>("/api/uploads", { method: "POST", body: fd });
-    return res.key;
-  } catch {
-    return null;
-  }
-}
-
-/** Checks the proxied URL first so a private Drive file gets the clear sharing message, not a codec error. */
-async function assertReachable(src: string): Promise<void> {
-  if (!src.startsWith("/api/creatives/source")) return;
-  const res = await fetch(src, { headers: { range: "bytes=0-1023" } });
-  if (res.ok) {
-    await res.body?.cancel();
-    return;
-  }
-  let message = `動画を取得できませんでした（${res.status}）`;
-  try {
-    const body = (await res.json()) as { error?: { message?: string } };
-    if (body.error?.message) message = body.error.message;
-  } catch {
-    /* not JSON */
-  }
-  throw new Error(message);
-}
-
 export function VideoAnalyzer({ source, mainCopy, productName, hasResult, onAnalyzed }: VideoAnalyzerProps) {
   const toast = useToast();
-  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const [phase, setPhase] = useState<AnalysisPhase>({ kind: "idle" });
   const src = videoSrc(source);
 
   const run = async () => {
     if (!src) return;
-    setPhase({ kind: "capture", ratio: 0 });
     try {
-      await assertReachable(src);
-      const cap = await captureVideo(src, { onProgress: (ratio) => setPhase({ kind: "capture", ratio }) });
-      if (cap.frames.length === 0) throw new Error("動画のフレームを取得できませんでした");
-      setPhase({ kind: "upload" });
-      const poster = cap.frames.find((f) => f.t >= 1) ?? cap.frames[0];
-      const thumbnailKey = await uploadThumb(poster.blob);
-      const fd = new FormData();
-      fd.set("meta", JSON.stringify({ times: cap.frames.map((f) => f.t), durationSec: cap.durationSec || null, mainCopy: mainCopy || null, productName: productName || null }));
-      cap.frames.forEach((f, i) => fd.set(`frame${i}`, new File([f.blob], `f${i}.jpg`, { type: "image/jpeg" })));
-      if (cap.audio) fd.set("audio", new File([cap.audio], "audio.wav", { type: "audio/wav" }));
-      setPhase({ kind: "analyze" });
-      const analysis = await api<VideoAnalysis>("/api/ai/video-analysis", { method: "POST", body: fd });
-      await onAnalyzed({ analysis, thumbnailKey, width: cap.width, height: cap.height });
-      toast.info(analysis.transcriptSource === "whisper" ? "動画を解析しました（音声の文字起こしつき）" : "動画を解析しました（音声なし・画面の文字から解析）");
+      const result = await runVideoAnalysis(source, { mainCopy, productName, onPhase: setPhase });
+      await onAnalyzed(result);
+      toast.info(result.analysis.transcriptSource === "whisper" ? "動画を解析しました（音声の文字起こしつき）" : "動画を解析しました（音声なし・画面の文字から解析）");
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {

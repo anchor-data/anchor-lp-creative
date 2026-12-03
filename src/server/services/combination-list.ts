@@ -82,6 +82,8 @@ export interface CardRow {
   /** LP image captured at registration (OGP or first view) when no screenshot was uploaded. */
   lpImage: string | null;
   tags: string[];
+  /** AI analysis of the creative / LP: running, or ended without a result. null = nothing pending. */
+  analysis: "analyzing" | "failed" | null;
   createdAt: string;
 }
 
@@ -106,7 +108,7 @@ mkt AS (
 ),
 base AS (
   SELECT c.*, p.name AS product_name, p.category_id, cat.parent_id AS parent_category_id,
-         cr.kind, cr.duration_sec, cr.thumbnail_r2_key, cr.source_url, a.title AS article_title, a.fv_r2_key, a.screenshot_r2_key, a.preview_json,
+         cr.kind, cr.duration_sec, cr.thumbnail_r2_key, cr.source_url, a.title AS article_title, a.fv_r2_key, a.screenshot_r2_key, a.preview_json, cr.analysis_status AS cr_analysis_status, a.analysis_status AS a_analysis_status, cr.updated_at AS cr_updated_at, a.updated_at AS a_updated_at,
          COALESCE(c.judge_manual, c.judge_auto, CASE WHEN c.origin = 'market' THEN 'hit' END) AS final_judge,
          COALESCE(sbt.spend, mmt.spend) AS t_spend, COALESCE(sbt.cv, mmt.cv) AS t_cv,
          COALESCE(sbt.mcv, mmt.mcv) AS t_mcv, COALESCE(sbt.pv, mmt.pv) AS t_pv,
@@ -250,6 +252,22 @@ export async function listCombinations(q: ListQuery): Promise<ListResult> {
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 const strOrNull = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 
+/** A run whose tab was closed never reports back: treat 'analyzing' older than this as failed. */
+const ANALYSIS_STALE_MS = 30 * 60_000;
+
+function cardAnalysis(r: Record<string, unknown>): CardRow["analysis"] {
+  const states = [
+    [r.cr_analysis_status, r.cr_updated_at],
+    [r.a_analysis_status, r.a_updated_at],
+  ] as const;
+  let result: CardRow["analysis"] = null;
+  for (const [status, updatedAt] of states) {
+    if (status === "analyzing" && Date.now() - Date.parse(String(updatedAt)) < ANALYSIS_STALE_MS) return "analyzing";
+    if (status === "analyzing" || status === "failed") result = "failed";
+  }
+  return result;
+}
+
 function toCard(r: Record<string, unknown>): CardRow {
   return {
     id: String(r.id),
@@ -275,6 +293,7 @@ function toCard(r: Record<string, unknown>): CardRow {
     sourceUrl: strOrNull(r.source_url),
     lpImage: previewImage(parseLpPreview(r.preview_json)),
     tags: r.tag_names ? String(r.tag_names).split("|") : [],
+    analysis: cardAnalysis(r),
     createdAt: String(r.created_at),
   };
 }

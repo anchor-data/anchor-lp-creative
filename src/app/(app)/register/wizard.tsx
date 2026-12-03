@@ -8,6 +8,7 @@ import { Button, LinkButton } from "@/components/ui";
 import { api, ClientApiError, errorMessage } from "@/components/client";
 import { useToast } from "@/components/toast";
 import { useConfirm } from "@/components/confirm";
+import { useAnalysisRunner } from "@/components/analysis-runner";
 import { emptyState, restoreState, toPayload, validateStep, type FormState } from "./form-state";
 import { ProductStep } from "./steps/product-step";
 import { CreativeStep } from "./steps/creative-step";
@@ -37,6 +38,7 @@ export function RegisterWizard({ categories, tagTypes, tags, candidateId, draftI
   const router = useRouter();
   const toast = useToast();
   const confirm = useConfirm();
+  const analysisRunner = useAnalysisRunner();
   const [state, setState] = useState<FormState>(emptyState);
   const [step, setStep] = useState<StepKey>("product");
   const [visited, setVisited] = useState<Set<StepKey>>(new Set(["product"]));
@@ -136,7 +138,18 @@ export function RegisterWizard({ categories, tagTypes, tags, candidateId, draftI
     setSubmitting(true);
     setServerErrors({});
     try {
-      const res = await api<{ combinationId: string }>("/api/registrations", { method: "POST", json: toPayload(state, draftId) });
+      const res = await api<{ combinationId: string; analysis: { creativeId: string | null; articleId: string | null } }>("/api/registrations", { method: "POST", json: toPayload(state, draftId) });
+      // AI analysis starts only now, after the final 登録する (it keeps running while the user browses).
+      if (res.analysis.creativeId || res.analysis.articleId) {
+        const c = state.creative;
+        analysisRunner.enqueue({
+          label: state.article.title || state.product.name || state.product.label || "登録した事例",
+          creative: res.analysis.creativeId
+            ? { id: res.analysis.creativeId, r2Key: c.r2Key || null, url: c.r2Key ? null : c.sourceUrl.trim() || null, mainCopy: c.mainCopy || null, productName: state.product.name || state.product.label || null, applyScript: c.script.length === 0 }
+            : null,
+          articleId: res.analysis.articleId,
+        });
+      }
       router.push(`/combinations/${res.combinationId}?registered=1`);
     } catch (err) {
       if (err instanceof ClientApiError) {
@@ -214,7 +227,7 @@ export function RegisterWizard({ categories, tagTypes, tags, candidateId, draftI
             ) : (
               <Button className="w-24" onClick={() => go(STEP_KEYS[stepIndex - 1])}>戻る</Button>
             )}
-            <span className="text-xs text-ink-4 text-center">{savedAt ? `下書きを保存しました（${savedAt}）` : ""}</span>
+            <span className="text-xs text-ink-4 text-center">{savedAt ? `下書きを保存しました（${savedAt}）` : stepIndex === STEP_KEYS.length - 1 ? "登録後に、動画と記事LPをAIが自動で分析します" : ""}</span>
             {stepIndex < STEP_KEYS.length - 1 ? (
               <Button variant="primary" className="w-24" onClick={next}>
                 次へ

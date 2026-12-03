@@ -1,7 +1,7 @@
 import "server-only";
 import type { InStatement } from "@libsql/client";
 import { getRawClient } from "./db/client";
-import { dateChunks, pageMediaFromRaw, selectCreativeRows, type SbPage } from "./integrations/squad-beyond-mapping";
+import { dateChunks, pageMediaFromRaw, periodChunks, selectCreativeRows, type SbPage } from "./integrations/squad-beyond-mapping";
 import { SbAuthError, type SquadBeyondClient } from "./integrations/squad-beyond";
 import { htmlToText } from "@/lib/domain/files";
 import { extractLpPreview, parseLpPreview, type LpPreview } from "@/lib/domain/lp-preview";
@@ -134,6 +134,31 @@ export async function ownResultPages(): Promise<PageRef[]> {
   return res.rows.map(toRef);
 }
 
+/** A registered 自社実績 whose Version totals ('*') were never stored, with its delivery period. */
+export interface MissingTotals {
+  page: PageRef;
+  start: string;
+  end: string;
+}
+
+/**
+ * Own results that finished before the sync window never get their Version totals from the daily run,
+ * and the detail page / gallery read only those totals. Returns each one's full delivery period.
+ */
+export async function ownResultsMissingTotals(today: string): Promise<MissingTotals[]> {
+  const res = await getRawClient().execute({
+    sql: `SELECT DISTINCT p.id, p.raw_json, c.start_date, COALESCE(c.end_date, ?) AS end_date FROM combinations c
+          JOIN articles a ON a.id = c.article_id
+          LEFT JOIN sb_versions v ON v.id = c.sb_version_id
+          JOIN sb_pages p ON p.id = COALESCE(a.sb_page_id, v.page_id)
+          WHERE c.deleted_at IS NULL AND c.metrics_source = 'sb' AND c.sb_version_id IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM sb_metrics_daily m WHERE m.sb_version_id = c.sb_version_id AND m.media = c.media AND m.sb_creative_id = '*')
+          ORDER BY p.id, c.start_date`,
+    args: [today],
+  });
+  return res.rows.map((r) => ({ page: toRef(r), start: String(r.start_date), end: String(r.end_date) }));
+}
+
 /** J-02 (manual, from A-06): full page list, then version lists for new or changed delivering pages. */
 export async function syncMaster(sb: SquadBeyondClient): Promise<SyncResult> {
   const toSync = await upsertPages(await sb.listPages({ activeOnly: false }));
@@ -164,6 +189,17 @@ export async function syncOwnResults(sb: SquadBeyondClient, endDate: string, day
       } catch (err) {
         if (err instanceof SbAuthError) throw err;
         failures.push(`${page.id}(${start}〜${end})`);
+      }
+    }
+  }
+  // Finished deliveries that never got their totals: fetch their whole delivery period (cheap once healed).
+  for (const m of await ownResultsMissingTotals(endDate)) {
+    for (const [start, end] of periodChunks(m.start, m.end)) {
+      try {
+        items += await fetchPageRange(sb, m.page, start, end);
+      } catch (err) {
+        if (err instanceof SbAuthError) throw err;
+        failures.push(`${m.page.id}(${start}〜${end})`);
       }
     }
   }

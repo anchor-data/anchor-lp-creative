@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   creativeId,
   dateChunks,
+  periodChunks,
   hasMoreBatches,
   isActiveStatus,
   joinUrl,
@@ -47,6 +48,21 @@ describe("dateChunks", () => {
       ["2026-09-25", "2026-10-24"],
       ["2026-09-20", "2026-09-24"],
     ]);
+  });
+});
+
+describe("periodChunks", () => {
+  it("covers a delivery period in chunks of at most 30 days", () => {
+    expect(periodChunks("2026-04-19", "2026-05-18")).toEqual([["2026-04-19", "2026-05-18"]]);
+    expect(periodChunks("2026-04-19", "2026-06-02")).toEqual([
+      ["2026-05-04", "2026-06-02"],
+      ["2026-04-19", "2026-05-03"],
+    ]);
+    expect(periodChunks("2026-05-01", "2026-05-01")).toEqual([["2026-05-01", "2026-05-01"]]);
+  });
+  it("is empty when the period is reversed or invalid", () => {
+    expect(periodChunks("2026-05-18", "2026-04-19")).toEqual([]);
+    expect(periodChunks("", "2026-04-19")).toEqual([]);
   });
 });
 

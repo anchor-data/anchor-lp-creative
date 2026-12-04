@@ -14,6 +14,15 @@ interface VideoSlotProps {
   error?: string;
 }
 
+/** 動画の配信金額（円・任意）。 */
+export function SpendField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Field label="配信金額（円・任意）" hint="あとから詳細ページでも変えられます">
+      <Input value={value} inputMode="numeric" onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, ""))} placeholder="例：500000" />
+    </Field>
+  );
+}
+
 /** 動画1本分の入力（ファイルのドラッグ／選択、またはURLだけ）。 */
 export function VideoSlot({ value, onChange, error }: VideoSlotProps) {
   const toast = useToast();
@@ -59,6 +68,7 @@ export function VideoSlot({ value, onChange, error }: VideoSlotProps) {
       <Field label="または 動画のURL" error={error}>
         <Input value={value.sourceUrl} onChange={(e) => onChange({ sourceUrl: e.target.value })} placeholder="https://" invalid={Boolean(error)} />
       </Field>
+      <SpendField value={value.spend} onChange={(spend) => onChange({ spend })} />
     </div>
   );
 }

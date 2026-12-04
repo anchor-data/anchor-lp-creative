@@ -114,13 +114,13 @@ export async function register(user: CurrentUser, input: RegistrationInput): Pro
   const combinationId = ulid();
   statements.push({
     sql: `INSERT INTO combinations (id, product_id, creative_id, article_id, media, start_date, end_date, origin, metrics_source, sb_version_id, sb_creative_id,
-            judge_manual, judge_manual_reason, judge_manual_by, judge_manual_at, target_cpa, generation_version_id, created_by, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 'own', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            judge_manual, judge_manual_reason, judge_manual_by, judge_manual_at, target_cpa, generation_version_id, created_by, created_at, updated_at, video_spend)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'own', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [
       combinationId, productId, creativeId, articleId, cb.media, cb.startDate, cb.endDate || null, cb.metricsSource,
       cb.metricsSource === "sb" ? cb.sbVersionId! : null, cb.metricsSource === "sb" ? cb.sbCreativeId! : null,
       cb.override?.judge ?? null, cb.override?.reason || null, cb.override ? user.id : null, cb.override ? now : null, cb.targetCpa ?? null,
-      cb.generationVersionId ?? null, user.id, now, now,
+      cb.generationVersionId ?? null, user.id, now, now, input.creative.spend ?? null,
     ],
   });
   statements.push(audit("combination", combinationId, cb));
@@ -142,7 +142,7 @@ export async function register(user: CurrentUser, input: RegistrationInput): Pro
     if (linked.has(built.creativeId)) continue;
     linked.add(built.creativeId);
     if (!built.reused) extraAnalysis.push({ index, creativeId: built.creativeId });
-    statements.push(...built.statements, linkStatement(combinationId, built.creativeId, rank, user.id, now));
+    statements.push(...built.statements, linkStatement(combinationId, built.creativeId, rank, user.id, now, v.spend ?? null));
     rank = 3;
   }
 

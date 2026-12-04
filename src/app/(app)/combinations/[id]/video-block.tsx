@@ -6,6 +6,7 @@ import { DriveEmbed } from "@/components/drive-embed";
 import { driveFileId } from "@/lib/domain/drive";
 import { CreativeAnalysisPanel } from "./media-panels";
 import { Fold } from "./fold";
+import { SpendEditor } from "./spend-editor";
 
 /** 動画と記事LPのプレビューで高さをそろえる。 */
 export const PREVIEW_HEIGHT = "h-[360px] sm:h-[480px]";
@@ -87,16 +88,19 @@ interface VideoBlockProps {
   spend?: number | null;
   /** 右上の操作（「外す」など）。 */
   action?: ReactNode;
+  combinationId: string;
+  /** 配信金額を編集できるか。 */
+  canEditSpend: boolean;
 }
 
-export function VideoBlock({ rank, meta, creative, productName, canAnalyze, spend = null, action }: VideoBlockProps) {
+export function VideoBlock({ rank, meta, creative, productName, canAnalyze, spend = null, action, combinationId, canEditSpend }: VideoBlockProps) {
   const isVideo = creative.kind === "video";
   const openHref = creative.sourceUrl ?? (creative.r2Key ? `/api/files/${creative.r2Key}` : null);
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1 mb-4">
         <h2 className="text-base font-bold">{isVideo ? `動画 ${rank}位` : "クリエイティブ"}　{meta}</h2>
-        {isVideo ? <h2 className="text-base font-bold">配信金額　{spend === null ? "—" : spend.toLocaleString("ja-JP")} 円</h2> : null}
+        {isVideo ? <SpendEditor combinationId={combinationId} creativeId={creative.id} spend={spend} canEdit={canEditSpend} /> : null}
         {openHref ? <a href={openHref} target="_blank" rel="noreferrer noopener" className="ml-auto text-sm underline underline-offset-2">{isVideo ? "動画を開く ↗" : "クリエイティブを開く ↗"}</a> : null}
         {action}
       </div>

@@ -27,12 +27,13 @@ export interface ExtraVideo {
   script: ScriptScene[];
   analysis: VideoAnalysis | null;
   analyzing: boolean;
+  spend: number | null;
 }
 
 /** 2位・3位の動画（順位の順）。 */
 export async function listExtraVideos(combinationId: string): Promise<ExtraVideo[]> {
   const res = await getRawClient().execute({
-    sql: `SELECT cv.rank, cr.id, cr.r2_key, cr.source_url, cr.thumbnail_r2_key, cr.duration_sec, cr.width, cr.height, cr.main_copy, cr.script_json, cr.analysis_json, cr.analysis_status, cr.updated_at
+    sql: `SELECT cv.rank, cv.spend, cr.id, cr.r2_key, cr.source_url, cr.thumbnail_r2_key, cr.duration_sec, cr.width, cr.height, cr.main_copy, cr.script_json, cr.analysis_json, cr.analysis_status, cr.updated_at
           FROM combination_videos cv JOIN creatives cr ON cr.id = cv.creative_id
           WHERE cv.combination_id = ? AND cr.deleted_at IS NULL ORDER BY cv.rank`,
     args: [combinationId],
@@ -42,6 +43,7 @@ export async function listExtraVideos(combinationId: string): Promise<ExtraVideo
     durationSec: num(r.duration_sec), width: num(r.width), height: num(r.height), mainCopy: str(r.main_copy),
     script: r.script_json ? (JSON.parse(String(r.script_json)) as ScriptScene[]) : [], analysis: parseVideoAnalysis(r.analysis_json),
     analyzing: isAnalyzing(r.analysis_status, r.updated_at),
+    spend: num(r.spend),
   }));
 }
 
@@ -77,10 +79,10 @@ export async function buildExtraVideo(user: CurrentUser, productId: string, v: E
   };
 }
 
-export function linkStatement(combinationId: string, creativeId: string, rank: 2 | 3, userId: string, now: string): InStatement {
+export function linkStatement(combinationId: string, creativeId: string, rank: 2 | 3, userId: string, now: string, spend: number | null = null): InStatement {
   return {
-    sql: "INSERT INTO combination_videos (combination_id, creative_id, rank, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
-    args: [combinationId, creativeId, rank, userId, now],
+    sql: "INSERT INTO combination_videos (combination_id, creative_id, rank, created_by, created_at, spend) VALUES (?, ?, ?, ?, ?, ?)",
+    args: [combinationId, creativeId, rank, userId, now, spend],
   };
 }
 
@@ -112,7 +114,7 @@ export async function addExtraVideo(user: CurrentUser, combinationId: string, in
   await getRawClient().batch(
     [
       ...built.statements,
-      linkStatement(combinationId, built.creativeId, rank, user.id, now),
+      linkStatement(combinationId, built.creativeId, rank, user.id, now, input.spend ?? null),
       { sql: "UPDATE combinations SET updated_at = ? WHERE id = ?", args: [now, combinationId] },
       { sql: "INSERT INTO audit_logs (id, at, user_id, action, target_type, target_id, after_json) VALUES (?, ?, ?, 'update', 'combination', ?, ?)", args: [ulid(), now, user.id, combinationId, JSON.stringify({ addedVideo: built.creativeId, rank })] },
     ],
@@ -135,4 +137,19 @@ export async function removeExtraVideo(user: CurrentUser, combinationId: string,
     "write",
   );
   if (res[0].rowsAffected === 0) throw notFound("動画");
+}
+
+/** 動画1本の配信金額を手入力で更新する（1位は combinations、2位・3位は combination_videos）。null で未入力に戻す。 */
+export async function setVideoSpend(user: CurrentUser, combinationId: string, creativeId: string, spend: number | null): Promise<void> {
+  const own = await loadEditable(user, combinationId);
+  const now = new Date().toISOString();
+  const client = getRawClient();
+  const isFirst = own.creativeId === creativeId;
+  const res = await client.execute(
+    isFirst
+      ? { sql: "UPDATE combinations SET video_spend = ?, updated_at = ? WHERE id = ?", args: [spend, now, combinationId] }
+      : { sql: "UPDATE combination_videos SET spend = ? WHERE combination_id = ? AND creative_id = ?", args: [spend, combinationId, creativeId] },
+  );
+  if (res.rowsAffected === 0) throw notFound("動画");
+  if (!isFirst) await client.execute({ sql: "UPDATE combinations SET updated_at = ? WHERE id = ?", args: [now, combinationId] });
 }

@@ -40,10 +40,12 @@ export interface ExtraVideoRow {
   width: string;
   height: string;
   mainCopy: string;
+  /** 配信金額（円・手入力）。 */
+  spend: string;
 }
 
 export function emptyExtraVideo(): ExtraVideoRow {
-  return { r2Key: "", fileName: "", fileSha256: "", thumbnailKey: "", sourceUrl: "", durationSec: "", width: "", height: "", mainCopy: "" };
+  return { r2Key: "", fileName: "", fileSha256: "", thumbnailKey: "", sourceUrl: "", durationSec: "", width: "", height: "", mainCopy: "", spend: "" };
 }
 
 export interface FormState {
@@ -76,6 +78,7 @@ export interface FormState {
     width: string;
     height: string;
     mainCopy: string;
+    spend: string;
     script: ScriptRow[];
     sbCreativeId: string;
     analysis: VideoAnalysis | null;
@@ -115,7 +118,7 @@ export function emptyState(): FormState {
   return {
     sbCandidateId: null,
     product: { mode: "existing", id: "", label: "", categoryIdOfExisting: "", existingInfo: null, name: "", clientName: "", categoryId: "", targetGender: "", targetAge: "", targetPain: "", priceRange: "", offer: "", usp: "" },
-    creative: { existingId: "", kind: "video", r2Key: "", fileName: "", fileSha256: "", thumbnailKey: "", sourceUrl: "", durationSec: "", width: "", height: "", mainCopy: "", script: [], sbCreativeId: "", analysis: null },
+    creative: { existingId: "", kind: "video", r2Key: "", fileName: "", fileSha256: "", thumbnailKey: "", sourceUrl: "", durationSec: "", width: "", height: "", mainCopy: "", spend: "", script: [], sbCreativeId: "", analysis: null },
     extraVideos: [],
     article: { source: "url", existingId: "", url: "", finalLpUrl: "", title: "", bodyText: "", blocks: [], screenshotKey: "", sbPageId: "", sbPageName: "", sbVersionId: "", sbVersionName: "", preview: null },
     combination: {
@@ -149,7 +152,7 @@ const num = (v: string): number | undefined => (v.trim() === "" ? undefined : Nu
 export function extraVideosPayload(s: FormState): unknown {
   return s.extraVideos.map((v) => ({
     r2Key: opt(v.r2Key), fileSha256: opt(v.fileSha256), thumbnailKey: opt(v.thumbnailKey), sourceUrl: opt(v.sourceUrl),
-    durationSec: num(v.durationSec), width: num(v.width), height: num(v.height), mainCopy: opt(v.mainCopy),
+    durationSec: num(v.durationSec), width: num(v.width), height: num(v.height), mainCopy: opt(v.mainCopy), spend: num(v.spend),
   }));
 }
 
@@ -163,7 +166,7 @@ export function stepPayload(s: FormState, step: StepKey): unknown {
       return {
         existingId: opt(s.creative.existingId), kind: s.creative.kind || undefined, r2Key: opt(s.creative.r2Key), fileSha256: opt(s.creative.fileSha256),
         thumbnailKey: opt(s.creative.thumbnailKey), sourceUrl: opt(s.creative.sourceUrl), durationSec: num(s.creative.durationSec), width: num(s.creative.width), height: num(s.creative.height),
-        mainCopy: opt(s.creative.mainCopy), sbCreativeId: opt(s.creative.sbCreativeId), analysis: s.creative.analysis ?? undefined,
+        mainCopy: opt(s.creative.mainCopy), spend: num(s.creative.spend), sbCreativeId: opt(s.creative.sbCreativeId), analysis: s.creative.analysis ?? undefined,
         script: s.creative.script.filter((r) => r.narration || r.telop || r.visual).map((r) => ({ from: Number(r.from) || 0, to: Number(r.to) || 0, narration: r.narration, telop: r.telop, visual: r.visual })),
       };
     case "article": {

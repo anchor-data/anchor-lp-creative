@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extraVideoSchema, extraVideosSchema, nextFreeRank } from "./combination-videos";
+import { extraVideoSchema, videoSpendSchema, extraVideosSchema, nextFreeRank } from "./combination-videos";
 
 describe("extraVideoSchema", () => {
   it("accepts a URL", () => {
@@ -41,5 +41,17 @@ describe("nextFreeRank", () => {
   });
   it("returns null when full", () => {
     expect(nextFreeRank([2, 3])).toBeNull();
+  });
+});
+
+describe("videoSpendSchema", () => {
+  it("accepts a non-negative integer and treats blank as unset", () => {
+    expect(videoSpendSchema.parse("500000")).toBe(500000);
+    expect(videoSpendSchema.parse("")).toBeUndefined();
+    expect(videoSpendSchema.parse(undefined)).toBeUndefined();
+  });
+  it("rejects negatives and decimals", () => {
+    expect(videoSpendSchema.safeParse(-1).success).toBe(false);
+    expect(videoSpendSchema.safeParse(1.5).success).toBe(false);
   });
 });

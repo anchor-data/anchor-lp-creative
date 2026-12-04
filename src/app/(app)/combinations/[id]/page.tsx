@@ -126,7 +126,7 @@ export default async function CombinationPage({ params, searchParams }: PageProp
             return (
               <>
                 <Card className="p-5">
-                  <VideoBlock rank={1} meta={kindLabel.replace(/^動画 ?/, "")} creative={d.creative} productName={d.product.name} canAnalyze={can(user.role, "register")} />
+                  <VideoBlock rank={1} meta={kindLabel.replace(/^動画 ?/, "")} creative={d.creative} productName={d.product.name} canAnalyze={can(user.role, "register")} spend={d.videoSpend} combinationId={d.id} canEditSpend={canEdit} />
                   {extraVideos.length === 0 ? addButton : null}
                 </Card>
                 {extraVideos.map((v, i) => (
@@ -137,6 +137,9 @@ export default async function CombinationPage({ params, searchParams }: PageProp
                       creative={{ id: v.creativeId, kind: "video", r2Key: v.r2Key, sourceUrl: v.sourceUrl, width: v.width, height: v.height, mainCopy: v.mainCopy, script: v.script, analysis: v.analysis, analyzing: v.analyzing }}
                       productName={d.product.name}
                       canAnalyze={can(user.role, "register")}
+                      spend={v.spend}
+                      combinationId={d.id}
+                      canEditSpend={canEdit}
                       action={canEdit ? <RemoveVideoButton combinationId={d.id} creativeId={v.creativeId} rank={v.rank} /> : null}
                     />
                     {i === extraVideos.length - 1 ? addButton : null}

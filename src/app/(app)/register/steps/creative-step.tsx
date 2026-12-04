@@ -8,7 +8,7 @@ import type { FormState } from "../form-state";
 import { DriveEmbed } from "@/components/drive-embed";
 import { driveFileId } from "@/lib/domain/drive";
 import { Toggle, ToggleGroup, captureVideoFrame, upload, type StepProps } from "./shared";
-import { ExtraVideosEditor } from "./extra-videos";
+import { ExtraVideosEditor, SpendField } from "./extra-videos";
 
 const ACCEPT = { video: "video/mp4,video/quicktime", banner: "image/jpeg,image/png,image/webp,image/gif" } as const;
 
@@ -159,6 +159,8 @@ export function CreativeStep({ state, update, errors }: StepProps) {
           <p className="text-xs text-ink-3">Googleドライブのプレビュー（再生できない場合は、ドライブの共有設定かGoogleへのログインを確認してください）</p>
         </div>
       ) : null}
+
+      {kind === "video" ? <SpendField value={c.spend} onChange={(spend) => set({ spend })} /> : null}
 
       {kind === "video" ? (
         <p className="text-xs text-ink-3 border border-line bg-canvas px-4 py-3">台本・メインコピー・フック・訴求ポイントは、最後に「登録する」を押した後にAIが動画から自動で作ります。ここではファイルかURLだけ入れてください。</p>

@@ -8,6 +8,9 @@ export const MAX_EXTRA_VIDEOS = MAX_VIDEOS - 1;
 
 const optNum = (min: number) => z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().min(min).optional());
 
+/** 動画ごとの配信金額（円・手入力）。空なら未入力。 */
+export const videoSpendSchema = z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().int().min(0).max(100_000_000_000).optional());
+
 /** 追加する動画1本。ファイル（アップロード済み）かURLのどちらかが必要。 */
 export const extraVideoSchema = z
   .object({
@@ -19,6 +22,7 @@ export const extraVideoSchema = z
     width: optNum(0),
     height: optNum(0),
     mainCopy: z.string().max(2000).optional(),
+    spend: videoSpendSchema,
   })
   .refine((v) => v.r2Key || (v.sourceUrl && v.sourceUrl.length > 0), { message: "ファイルかURLのどちらかを指定してください", path: ["sourceUrl"] })
   .refine((v) => !v.sourceUrl || /^https?:\/\//.test(v.sourceUrl), { message: "URLの形式が正しくありません", path: ["sourceUrl"] });

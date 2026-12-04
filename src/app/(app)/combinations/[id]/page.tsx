@@ -145,7 +145,7 @@ export default async function CombinationPage({ params, searchParams }: PageProp
 
         <Card className="p-5">
           <CardTitle aside={
-            <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <span className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-sm">
               <a href={d.article.url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">記事LPを開く ↗</a>
               {d.article.finalLpUrl ? <a href={d.article.finalLpUrl} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">最終LPを開く ↗</a> : null}
               {d.article.screenshotKey ? <a href={`/api/files/${d.article.screenshotKey}`} target="_blank" rel="noreferrer" className="underline underline-offset-2">全画面を見る</a> : null}

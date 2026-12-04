@@ -97,7 +97,7 @@ export function VideoBlock({ rank, meta, creative, productName, canAnalyze, spen
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1 mb-4">
         <h2 className="text-base font-bold">{isVideo ? `動画 ${rank}位` : "クリエイティブ"}　{meta}</h2>
         {isVideo ? <h2 className="text-base font-bold">配信金額　{spend === null ? "—" : spend.toLocaleString("ja-JP")} 円</h2> : null}
-        {openHref ? <a href={openHref} target="_blank" rel="noreferrer noopener" className="text-sm underline underline-offset-2">{isVideo ? "動画を開く ↗" : "クリエイティブを開く ↗"}</a> : null}
+        {openHref ? <a href={openHref} target="_blank" rel="noreferrer noopener" className="ml-auto text-sm underline underline-offset-2">{isVideo ? "動画を開く ↗" : "クリエイティブを開く ↗"}</a> : null}
         {action}
       </div>
       <div className="flex flex-col gap-4">

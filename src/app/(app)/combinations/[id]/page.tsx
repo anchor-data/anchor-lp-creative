@@ -11,6 +11,7 @@ import { Card, CardTitle, Chip, JudgeBadge, LinkButton, MarketJudgeBadge, MediaB
 import { DetailActions, JudgeBasisLine, MemoComposer } from "./detail-client";
 import { ArticleAnalyzeButton } from "./media-panels";
 import { VideoBlock, aspect } from "./video-block";
+import { Fold } from "./fold";
 import { ArticleEmbed } from "./article-embed";
 import { LpOgpCard } from "@/components/lp-preview";
 import { listExtraVideos } from "@/server/services/combination-videos";
@@ -51,27 +52,18 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         ← {d.category.name}のギャラリーに戻る
       </Link>
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex flex-col gap-2.5">
+      <div className="flex flex-col gap-2.5 min-w-0">
           <div className="flex flex-wrap gap-1.5">
             <SourceBadge origin={d.origin} long />
             {d.origin === "market" ? <MarketJudgeBadge /> : <JudgeBadge judge={d.judge} manual={Boolean(d.judgeManual) && !d.judgeManual?.reason} detail={d.judgeManual?.reason || undefined} />}
             <MediaBadge media={d.media} />
             <Chip>配信期間 {date(d.startDate)}〜{d.endDate ? date(d.endDate) : "配信中"}</Chip>
           </div>
-          <h1 className="text-[28px] font-bold leading-tight">
-            {d.article.title?.trim() || `${d.product.name}（${d.category.name}）`}
-          </h1>
-          <WhoWhat d={d} />
-          <p className="text-sm text-ink-3">
-            {d.category.parentName ? `${d.category.parentName} ＞ ` : ""}
-            {d.category.name}　｜　登録：{d.createdBy.name}　｜　{date(d.createdAt)}
-          </p>
-          {d.origin === "own" && !d.judgeManual ? <JudgeBasisLine basis={d.basis} /> : null}
-          {d.autoChangedSinceManual ? <p className="text-sm text-orange font-bold">自動判定が変わりました（現在の自動判定：{d.judgeAuto ? JUDGE_LABEL[d.judgeAuto] : "—"}）</p> : null}
-          {d.judgeManual ? <p className="text-xs text-ink-3">手動判定（{d.judgeManual.by ?? "—"}・{dateTime(d.judgeManual.at)}）</p> : null}
-        </div>
-        <DetailActions
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+            <h1 className="text-[28px] font-bold leading-tight min-w-0 flex-1">
+              {d.article.title?.trim() || `${d.product.name}（${d.category.name}）`}
+            </h1>
+            <DetailActions
           id={d.id}
           canEdit={canEdit}
           canDelete={canDelete(user.role, user.id, d.createdBy.id)}
@@ -91,6 +83,15 @@ export default async function CombinationPage({ params, searchParams }: PageProp
             market: d.origin === "market",
           }}
         />
+          </div>
+          <WhoWhat d={d} />
+          <p className="text-sm text-ink-3">
+            {d.category.parentName ? `${d.category.parentName} ＞ ` : ""}
+            {d.category.name}　｜　登録：{d.createdBy.name}　｜　{date(d.createdAt)}
+          </p>
+          {d.origin === "own" && !d.judgeManual ? <JudgeBasisLine basis={d.basis} /> : null}
+          {d.autoChangedSinceManual ? <p className="text-sm text-orange font-bold">自動判定が変わりました（現在の自動判定：{d.judgeAuto ? JUDGE_LABEL[d.judgeAuto] : "—"}）</p> : null}
+          {d.judgeManual ? <p className="text-xs text-ink-3">手動判定（{d.judgeManual.by ?? "—"}・{dateTime(d.judgeManual.at)}）</p> : null}
       </div>
 
       {d.origin === "own" ? (
@@ -153,24 +154,23 @@ export default async function CombinationPage({ params, searchParams }: PageProp
             />
             <div className="min-w-0 flex flex-col gap-3">
               <LpOgpCard preview={d.article.preview} url={d.article.url} fallbackTitle={d.article.title} />
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <p className="text-xs font-bold text-ink-3">記事の構成（AIで分解）</p>
+              <Fold title="記事の構成（AIで分解）" hint={d.article.blocks.length > 0 ? `${d.article.blocks.length}ブロック` : "未登録"}>
+                <div className="flex flex-col gap-3">
+                  {d.article.blocks.length > 0 ? (
+                    <ol className="flex flex-col gap-2 text-sm">
+                      {d.article.blocks.map((b, i) => (
+                        <li key={i}>
+                          <span className="font-bold">{i + 1}. {blockLabel(b.type)}</span>：{b.heading}
+                          {b.summary ? <span className="block text-xs text-ink-3 mt-0.5 pl-4">{b.summary}</span> : null}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-sm text-ink-4">構成ブロックは未登録です</p>
+                  )}
                   {can(user.role, "register") ? <ArticleAnalyzeButton articleId={d.article.id} hasBlocks={d.article.blocks.length > 0} /> : null}
                 </div>
-                {d.article.blocks.length > 0 ? (
-                  <ol className="flex flex-col gap-2 text-sm">
-                    {d.article.blocks.map((b, i) => (
-                      <li key={i}>
-                        <span className="font-bold">{i + 1}. {blockLabel(b.type)}</span>：{b.heading}
-                        {b.summary ? <span className="block text-xs text-ink-3 mt-0.5 pl-4">{b.summary}</span> : null}
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="text-sm text-ink-4">構成ブロックは未登録です</p>
-                )}
-              </div>
+              </Fold>
               <dl className="text-xs flex flex-col gap-1 break-all">
                 <div><dt className="inline text-ink-3">記事LP：</dt><dd className="inline"><a className="underline" href={d.article.url} target="_blank" rel="noreferrer noopener">{d.article.url}</a></dd></div>
                 {d.article.finalLpUrl ? <div><dt className="inline text-ink-3">最終LP：</dt><dd className="inline"><a className="underline" href={d.article.finalLpUrl} target="_blank" rel="noreferrer noopener">{d.article.finalLpUrl}</a></dd></div> : null}

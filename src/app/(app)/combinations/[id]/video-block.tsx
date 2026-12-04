@@ -5,6 +5,10 @@ import type { VideoAnalysis } from "@/lib/domain/video-analysis";
 import { DriveEmbed } from "@/components/drive-embed";
 import { driveFileId } from "@/lib/domain/drive";
 import { CreativeAnalysisPanel } from "./media-panels";
+import { Fold } from "./fold";
+
+/** 動画と記事LPのプレビューで高さをそろえる。 */
+export const PREVIEW_HEIGHT = "h-[360px] sm:h-[480px]";
 
 export function aspect(w: number, h: number): string {
   const g = (a: number, b: number): number => (b === 0 ? a : g(b, a % b));
@@ -22,7 +26,7 @@ export interface MediaSource {
 
 export function CreativeMedia({ creative }: { creative: MediaSource }) {
   const src = creative.r2Key ? `/api/files/${creative.r2Key}` : null;
-  const box = "relative w-full h-[320px] sm:h-[420px] bg-ink-3 overflow-hidden flex items-center justify-center";
+  const box = `relative w-full ${PREVIEW_HEIGHT} bg-ink-3 overflow-hidden flex items-center justify-center`;
   if (!src && driveFileId(creative.sourceUrl)) {
     return (
       <div className={`${box} flex-col`}>
@@ -59,18 +63,6 @@ export function CreativeMedia({ creative }: { creative: MediaSource }) {
   );
 }
 
-function Fold({ title, children, hint }: { title: string; hint?: string; children: ReactNode }) {
-  return (
-    <details className="border border-line-3 bg-white">
-      <summary className="cursor-pointer px-3 py-2 text-sm flex flex-wrap items-center justify-between gap-2">
-        <span className="font-bold">{title}</span>
-        {hint ? <span className="text-xs text-ink-3">{hint}</span> : null}
-      </summary>
-      <div className="px-3 pb-3 pt-2 border-t border-line-3">{children}</div>
-    </details>
-  );
-}
-
 function ScriptList({ script }: { script: ScriptScene[] }) {
   if (script.length === 0) return <p className="text-sm text-ink-4">台本はまだありません（AIで解析すると入ります）</p>;
   return (
@@ -101,8 +93,8 @@ export function VideoBlock({ rank, meta, creative, productName, canAnalyze, spen
   const isVideo = creative.kind === "video";
   return (
     <div>
-      <div className="flex items-center gap-3 mb-3">
-        <p className="text-sm font-bold">{isVideo ? `動画 ${rank}位` : "クリエイティブ"}　{meta}</p>
+      <div className="flex items-center gap-3 mb-4">
+        <h2 className="text-base font-bold">{isVideo ? `動画 ${rank}位` : "クリエイティブ"}　{meta}</h2>
         {action}
       </div>
       <div className="flex flex-col gap-4">

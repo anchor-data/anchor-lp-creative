@@ -67,7 +67,7 @@ export function DetailActions({ id, canEdit, canDelete, edit }: DetailActionsPro
   const [busy, setBusy] = useState(false);
 
   return (
-    <div className="flex flex-col items-end gap-3">
+    <div className="contents">
       <div className="flex flex-wrap gap-2.5 justify-end">
         {canEdit ? (
           <Button className="hidden md:inline-flex" onClick={() => setEditing((o) => !o)}>編集</Button>
@@ -103,7 +103,7 @@ export function DetailActions({ id, canEdit, canDelete, edit }: DetailActionsPro
           この組み合わせを参考に生成
         </LinkButton>
       </div>
-      {editing ? <EditPanel id={id} {...edit} onClose={() => setEditing(false)} /> : null}
+      {editing ? <div className="basis-full flex justify-end"><EditPanel id={id} {...edit} onClose={() => setEditing(false)} /></div> : null}
     </div>
   );
 }

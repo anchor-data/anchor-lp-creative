@@ -6,6 +6,7 @@ import { ApiError, forbidden, notFound } from "../http";
 import type { CurrentUser } from "../auth";
 import { can } from "@/lib/domain/permissions";
 import { MAX_EXTRA_VIDEOS, nextFreeRank, type ExtraVideoInput } from "@/lib/domain/combination-videos";
+import type { ScriptScene } from "./combination-detail";
 import { parseVideoAnalysis, type VideoAnalysis } from "@/lib/domain/video-analysis";
 import { refreshSearchIndex } from "./embeddings";
 
@@ -22,7 +23,7 @@ export interface ExtraVideo {
   width: number | null;
   height: number | null;
   mainCopy: string | null;
-  hasScript: boolean;
+  script: ScriptScene[];
   analysis: VideoAnalysis | null;
 }
 
@@ -37,7 +38,7 @@ export async function listExtraVideos(combinationId: string): Promise<ExtraVideo
   return res.rows.map((r) => ({
     creativeId: String(r.id), rank: Number(r.rank) === 3 ? 3 : 2, r2Key: str(r.r2_key), sourceUrl: str(r.source_url), thumbnailKey: str(r.thumbnail_r2_key),
     durationSec: num(r.duration_sec), width: num(r.width), height: num(r.height), mainCopy: str(r.main_copy),
-    hasScript: Boolean(r.script_json), analysis: parseVideoAnalysis(r.analysis_json),
+    script: r.script_json ? (JSON.parse(String(r.script_json)) as ScriptScene[]) : [], analysis: parseVideoAnalysis(r.analysis_json),
   }));
 }
 

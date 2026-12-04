@@ -167,38 +167,6 @@ async function articleSpendOf(articleId: string, r: Record<string, unknown>): Pr
   return num(res.rows[0]?.spend);
 }
 
-export interface TopVideo {
-  id: string;
-  mainCopy: string | null;
-  spend: number | null;
-  script: ScriptScene[];
-  isSelf: boolean;
-}
-
-/** 同じ記事で使った動画を配信金額の多い順に（最大5本）。台本も一緒に返す。 */
-export async function getTopVideos(id: string, limit = 5): Promise<TopVideo[]> {
-  const client = getRawClient();
-  const self = (await client.execute({ sql: "SELECT article_id FROM combinations WHERE id = ?", args: [id] })).rows[0];
-  if (!self) throw notFound("組み合わせ");
-  const res = await client.execute({
-    sql: `SELECT c.id, cr.main_copy, cr.script_json, COALESCE(s.spend, mm.spend) spend
-          FROM combinations c JOIN creatives cr ON cr.id = c.creative_id
-          LEFT JOIN (SELECT sb_version_id, sb_creative_id, media, SUM(spend) spend FROM sb_metrics_keyed GROUP BY 1,2,3) s
-            ON c.metrics_source = 'sb' AND s.sb_version_id = c.sb_version_id AND s.sb_creative_id = c.sb_creative_id AND s.media = c.media
-          LEFT JOIN (SELECT combination_id, SUM(spend) spend FROM manual_metrics GROUP BY 1) mm ON mm.combination_id = c.id
-          WHERE c.deleted_at IS NULL AND c.article_id = ? AND cr.kind = 'video'
-          ORDER BY (COALESCE(s.spend, mm.spend) IS NULL), COALESCE(s.spend, mm.spend) DESC LIMIT ?`,
-    args: [self.article_id as string, limit],
-  });
-  return res.rows.map((r) => ({
-    id: String(r.id),
-    mainCopy: str(r.main_copy),
-    spend: num(r.spend),
-    script: r.script_json ? (JSON.parse(String(r.script_json)) as ScriptScene[]) : [],
-    isSelf: String(r.id) === id,
-  }));
-}
-
 async function loadEditableMetrics(id: string): Promise<CombinationDetail["editableMetrics"]> {
   const res = await getRawClient().execute({ sql: "SELECT spend, imp, click, pv, cv, mcv, fsver, oar FROM manual_metrics WHERE combination_id = ?", args: [id] });
   if (res.rows.length !== 1) return null;

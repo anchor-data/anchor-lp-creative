@@ -3,18 +3,17 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/server/auth";
 import { listCategoriesAdmin } from "@/server/services/admin";
 import { ApiError } from "@/server/http";
-import { getCombinationDetail, getTopVideos, type CombinationDetail, type TopVideo } from "@/server/services/combination-detail";
+import { getCombinationDetail, type CombinationDetail } from "@/server/services/combination-detail";
 import { blockLabel, JUDGE_LABEL } from "@/lib/domain/constants";
 import { can, canDelete } from "@/lib/domain/permissions";
 import { date, dateTime, int, pct, yen } from "@/lib/format";
 import { Card, CardTitle, Chip, JudgeBadge, LinkButton, MarketJudgeBadge, MediaBadge, SourceBadge, StatTile } from "@/components/ui";
 import { DetailActions, JudgeBasisLine, MemoComposer } from "./detail-client";
-import { ArticleAnalyzeButton, CreativeAnalysisPanel } from "./media-panels";
+import { ArticleAnalyzeButton } from "./media-panels";
+import { VideoBlock, aspect } from "./video-block";
 import { ArticleEmbed } from "./article-embed";
-import { DriveEmbed } from "@/components/drive-embed";
-import { LpOgpCard, LpPreviewImage } from "@/components/lp-preview";
-import { driveFileId } from "@/lib/domain/drive";
-import { listExtraVideos, type ExtraVideo } from "@/server/services/combination-videos";
+import { LpOgpCard } from "@/components/lp-preview";
+import { listExtraVideos } from "@/server/services/combination-videos";
 import { MAX_VIDEOS } from "@/lib/domain/combination-videos";
 import { AddVideoForm, RemoveVideoButton } from "./extra-videos-panel";
 
@@ -30,8 +29,7 @@ export default async function CombinationPage({ params, searchParams }: PageProp
     throw err;
   }
   const canEdit = can(user.role, "edit_any") || (can(user.role, "edit_own") && user.id === d.createdBy.id);
-  const [topVideos, extraVideos, cats] = await Promise.all([
-    getTopVideos(id),
+  const [extraVideos, cats] = await Promise.all([
     listExtraVideos(id),
     canEdit ? listCategoriesAdmin() : Promise.resolve([]),
   ]);
@@ -116,38 +114,34 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         </div>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-2">
-        <Card className="p-5">
-          <CardTitle>{d.creative.kind === "video" ? "動画 1位　" : "クリエイティブ　"}{kindLabel}</CardTitle>
-          <div className="flex flex-col sm:flex-row gap-4">
-            <CreativeMedia creative={d.creative} />
-            <div className="flex-1 min-w-0">
-              {d.creative.mainCopy ? (
-                <div className="mb-4">
-                  <p className="text-xs font-bold text-ink-3 mb-1">メインコピー</p>
-                  <p className="text-sm">{d.creative.mainCopy}</p>
-                </div>
-              ) : null}
-              <p className="text-xs font-bold text-ink-3 mb-2">台本（この記事の動画・配信金額順 上位{topVideos.length || 1}本）</p>
-              <TopVideoScripts videos={topVideos} current={d} />
-            </div>
-          </div>
-          {d.creative.kind === "video" ? (
-            <div className="mt-5 border-t border-line-3 pt-4">
-              <p className="text-xs font-bold text-ink-3 mb-2">動画の解析（AI）</p>
-              <CreativeAnalysisPanel
-                creativeId={d.creative.id}
-                r2Key={d.creative.r2Key}
-                sourceUrl={d.creative.sourceUrl}
-                mainCopy={d.creative.mainCopy}
-                productName={d.product.name}
-                analysis={d.creative.analysis}
-                hasScript={d.creative.script.length > 0}
-                canEdit={can(user.role, "register")}
-              />
-            </div>
+      <div className="grid gap-5 xl:grid-cols-2 items-start">
+        <div className="flex flex-col gap-5">
+          <Card className="p-5">
+            <VideoBlock rank={1} meta={kindLabel.replace(/^動画 ?/, "")} creative={d.creative} productName={d.product.name} canAnalyze={can(user.role, "register")} />
+          </Card>
+
+          {d.creative.kind === "video" && (extraVideos.length > 0 || canEdit) ? (
+            <Card className="p-5">
+              <CardTitle>この記事LPのほかの動画（1位を含め最大{MAX_VIDEOS}本）</CardTitle>
+              <div className="flex flex-col gap-6">
+                {extraVideos.length === 0 ? <p className="text-sm text-ink-4">1位のほかに紐付いた動画はありません</p> : null}
+                {extraVideos.map((v) => (
+                  <div key={v.creativeId} className="border-t border-line-3 first:border-t-0 first:pt-0 pt-6">
+                    <VideoBlock
+                      rank={v.rank}
+                      meta={[v.durationSec ? `${Math.round(v.durationSec)}秒` : "", v.width && v.height ? aspect(v.width, v.height) : ""].filter(Boolean).join("・")}
+                      creative={{ id: v.creativeId, kind: "video", r2Key: v.r2Key, sourceUrl: v.sourceUrl, width: v.width, height: v.height, mainCopy: v.mainCopy, script: v.script, analysis: v.analysis }}
+                      productName={d.product.name}
+                      canAnalyze={can(user.role, "register")}
+                      action={canEdit ? <RemoveVideoButton combinationId={d.id} creativeId={v.creativeId} rank={v.rank} /> : null}
+                    />
+                  </div>
+                ))}
+                {canEdit && extraVideos.length < MAX_VIDEOS - 1 ? <AddVideoForm combinationId={d.id} nextRank={extraVideos.some((v) => v.rank === 2) ? 3 : 2} /> : null}
+              </div>
+            </Card>
           ) : null}
-        </Card>
+        </div>
 
         <Card className="p-5">
           <CardTitle aside={d.article.screenshotKey ? <a href={`/api/files/${d.article.screenshotKey}`} target="_blank" rel="noreferrer" className="text-sm underline">全画面を見る</a> : null}>記事LP</CardTitle>
@@ -185,17 +179,6 @@ export default async function CombinationPage({ params, searchParams }: PageProp
           </div>
         </Card>
       </div>
-
-      {d.creative.kind === "video" && (extraVideos.length > 0 || canEdit) ? (
-        <Card className="p-5">
-          <CardTitle>この記事LPの動画　2位・3位（1位を含め最大{MAX_VIDEOS}本）</CardTitle>
-          <div className="flex flex-col gap-5">
-            {extraVideos.length === 0 ? <p className="text-sm text-ink-4">1位のほかに紐付いた動画はありません</p> : null}
-            {extraVideos.map((v) => <ExtraVideoRow key={v.creativeId} v={v} combinationId={d.id} productName={d.product.name} canEdit={canEdit} canAnalyze={can(user.role, "register")} />)}
-            {canEdit && extraVideos.length < MAX_VIDEOS - 1 ? <AddVideoForm combinationId={d.id} nextRank={extraVideos.some((v) => v.rank === 2) ? 3 : 2} /> : null}
-          </div>
-        </Card>
-      ) : null}
 
       <Card className="p-5">
         <CardTitle>勝因メモ</CardTitle>
@@ -244,60 +227,6 @@ export default async function CombinationPage({ params, searchParams }: PageProp
   );
 }
 
-function aspect(w: number, h: number): string {
-  const g = (a: number, b: number): number => (b === 0 ? a : g(b, a % b));
-  const d = g(w, h);
-  return `${w / d}:${h / d}`;
-}
-
-interface MediaSource {
-  kind: "video" | "banner";
-  r2Key: string | null;
-  sourceUrl: string | null;
-  width: number | null;
-  height: number | null;
-}
-
-function CreativeMedia({ creative }: { creative: MediaSource }) {
-  const src = creative.r2Key ? `/api/files/${creative.r2Key}` : null;
-  const landscape = Boolean(creative.width && creative.height && creative.width > creative.height);
-  const box = `relative w-full shrink-0 bg-ink-3 overflow-hidden flex items-center justify-center ${landscape ? "sm:w-[320px] aspect-video self-start" : "sm:w-[200px] h-[356px]"}`;
-  if (!src && driveFileId(creative.sourceUrl)) {
-    return (
-      <div className={`${box} flex-col`}>
-        <DriveEmbed url={creative.sourceUrl!} className="w-full h-full" />
-        <a href={creative.sourceUrl!} target="_blank" rel="noreferrer noopener" className="absolute right-1.5 top-1.5 bg-white/90 text-[11px] px-1.5 py-0.5 underline">ドライブで開く</a>
-      </div>
-    );
-  }
-  if (src && creative.kind === "video") {
-    return (
-      <div className={box}>
-        <video src={src} controls preload="metadata" className="w-full h-full object-contain" />
-      </div>
-    );
-  }
-  if (src) {
-    return (
-      <a href={src} target="_blank" rel="noreferrer" className={`${box} bg-thumb`}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- private R2 file */}
-        <img src={src} alt="バナー" className="w-full h-full object-contain" />
-      </a>
-    );
-  }
-  return (
-    <div className={box}>
-      {creative.sourceUrl ? (
-        <a href={creative.sourceUrl} target="_blank" rel="noreferrer noopener" className="flex size-14 items-center justify-center bg-white text-2xl" aria-label="クリエイティブを開く">
-          ▶
-        </a>
-      ) : (
-        <span className="text-white text-xs">ファイル未登録</span>
-      )}
-    </div>
-  );
-}
-
 const TARGET_FORMAT: Record<string, (v: number) => string> = { spend: (v) => yen(v), cpa: (v) => yen(v), cv: (v) => int(v), mcvr: (v) => pct(v) };
 
 /** 判定基準（カテゴリ）の「当たり」しきい値を目標として出す。未設定なら null。 */
@@ -320,62 +249,4 @@ function WhoWhat({ d }: { d: CombinationDetail }) {
       </div>
     ) : null;
   return <div className="flex flex-col gap-1.5">{row("WHO", who)}{row("WHAT", what)}</div>;
-}
-
-/** 台本：配信金額順の上位の動画をアコーディオンで。 */
-function TopVideoScripts({ videos, current }: { videos: TopVideo[]; current: CombinationDetail }) {
-  const rows = videos.length > 0 ? videos : [{ id: current.id, mainCopy: current.creative.mainCopy, spend: current.totals.spend, script: current.creative.script, isSelf: true }];
-  return (
-    <div className="flex flex-col gap-2">
-      {rows.map((v, i) => (
-        <details key={v.id} className="border border-line-3 bg-white" open={v.isSelf && rows.length === 1}>
-          <summary className="cursor-pointer px-3 py-2 text-sm flex flex-wrap items-center justify-between gap-2">
-            <span className="min-w-0 truncate"><span className="font-bold">{i + 1}位</span>　{v.mainCopy ?? "（メインコピーなし）"}{v.isSelf ? "（この組み合わせ）" : ""}</span>
-            <span className="text-xs text-ink-3 shrink-0">配信金額 <b className="text-ink">{yen(v.spend)}</b></span>
-          </summary>
-          <div className="px-3 pb-3 pt-1 border-t border-line-3">
-            {v.script.length > 0 ? (
-              <ol className="flex flex-col gap-2.5">
-                {v.script.map((s, j) => (
-                  <li key={j} className="flex gap-3 text-sm">
-                    <span className="w-16 shrink-0 text-ink-3">{s.from}〜{s.to}秒</span>
-                    <span>{[s.narration, s.telop && `［テロップ］${s.telop}`, s.visual && `［映像］${s.visual}`].filter(Boolean).join(" ")}</span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="text-sm text-ink-4">台本は登録されていません</p>
-            )}
-          </div>
-        </details>
-      ))}
-    </div>
-  );
-}
-
-function ExtraVideoRow({ v, combinationId, productName, canEdit, canAnalyze }: { v: ExtraVideo; combinationId: string; productName: string; canEdit: boolean; canAnalyze: boolean }) {
-  const kind = `動画 ${v.durationSec ? `${Math.round(v.durationSec)}秒` : ""}${v.width && v.height ? `・${aspect(v.width, v.height)}` : ""}`;
-  return (
-    <div className="border-t border-line-3 first:border-t-0 first:pt-0 pt-5">
-      <div className="flex items-center gap-3 mb-3">
-        <p className="text-sm font-bold">{v.rank}位　{kind.trim()}</p>
-        {canEdit ? <RemoveVideoButton combinationId={combinationId} creativeId={v.creativeId} rank={v.rank} /> : null}
-      </div>
-      <div className="flex flex-col sm:flex-row gap-4">
-        <CreativeMedia creative={{ kind: "video", r2Key: v.r2Key, sourceUrl: v.sourceUrl, width: v.width, height: v.height }} />
-        <div className="flex-1 min-w-0 flex flex-col gap-3">
-          {v.mainCopy ? (
-            <div>
-              <p className="text-xs font-bold text-ink-3 mb-1">メインコピー</p>
-              <p className="text-sm">{v.mainCopy}</p>
-            </div>
-          ) : null}
-          <div>
-            <p className="text-xs font-bold text-ink-3 mb-2">動画の解析（AI）</p>
-            <CreativeAnalysisPanel creativeId={v.creativeId} r2Key={v.r2Key} sourceUrl={v.sourceUrl} mainCopy={v.mainCopy} productName={productName} analysis={v.analysis} hasScript={v.hasScript} canEdit={canAnalyze} />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
 }

@@ -4,39 +4,13 @@ import { useRef, useState, type DragEvent } from "react";
 import { Button, Field, Input } from "@/components/ui";
 import { errorMessage } from "@/components/client";
 import { useToast } from "@/components/toast";
-import type { FormState, ScriptRow } from "../form-state";
+import type { FormState } from "../form-state";
 import { DriveEmbed } from "@/components/drive-embed";
 import { driveFileId } from "@/lib/domain/drive";
-import { SectionLabel, Toggle, ToggleGroup, upload, type StepProps } from "./shared";
+import { Toggle, ToggleGroup, captureVideoFrame, upload, type StepProps } from "./shared";
+import { ExtraVideosEditor, SpendField } from "./extra-videos";
 
 const ACCEPT = { video: "video/mp4,video/quicktime", banner: "image/jpeg,image/png,image/webp,image/gif" } as const;
-
-function captureVideoFrame(file: File): Promise<{ thumb: Blob | null; duration: number; width: number; height: number }> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const video = document.createElement("video");
-    video.preload = "metadata";
-    video.muted = true;
-    video.src = url;
-    video.onloadedmetadata = () => {
-      video.currentTime = Math.min(1, video.duration / 2);
-    };
-    video.onseeked = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.min(720, video.videoWidth);
-      canvas.height = Math.round((canvas.width / video.videoWidth) * video.videoHeight);
-      canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob((blob) => {
-        URL.revokeObjectURL(url);
-        resolve({ thumb: blob, duration: video.duration, width: video.videoWidth, height: video.videoHeight });
-      }, "image/jpeg", 0.85);
-    };
-    video.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve({ thumb: null, duration: 0, width: 0, height: 0 });
-    };
-  });
-}
 
 function imageSize(file: File): Promise<{ width: number; height: number }> {
   return new Promise((resolve) => {
@@ -111,12 +85,6 @@ export function CreativeStep({ state, update, errors }: StepProps) {
 
   const isDrive = Boolean(driveFileId(c.sourceUrl));
 
-  const setRow = (i: number, patch: Partial<ScriptRow>) => set({ script: c.script.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
-  const addRow = () => {
-    const last = c.script.at(-1);
-    const from = last ? last.to : "0";
-    set({ script: [...c.script, { from, to: String(Number(from) + 3), narration: "", telop: "", visual: "" }] });
-  };
   const fileMeta = kind === "video"
     ? [c.durationSec ? `${Math.round(Number(c.durationSec))}秒` : "", c.width && c.height ? aspect(Number(c.width), Number(c.height)) : ""].filter(Boolean).join("・")
     : c.width && c.height ? `${c.width}×${c.height}` : "";
@@ -192,40 +160,15 @@ export function CreativeStep({ state, update, errors }: StepProps) {
         </div>
       ) : null}
 
-      <Field label="メインコピー">
-        <Input value={c.mainCopy} maxLength={2000} onChange={(e) => set({ mainCopy: e.target.value })} placeholder="40代になって、急に乾燥が気になりませんか？" />
-      </Field>
+      {kind === "video" ? <SpendField value={c.spend} onChange={(spend) => set({ spend })} /> : null}
 
       {kind === "video" ? (
-        <p className="text-xs text-ink-3 border border-line bg-canvas px-4 py-3">動画のAI解析（台本・フック・訴求ポイント）は、最後に「登録する」を押した後で自動で始まります。台本を入力しておくと、解析結果では上書きしません。</p>
+        <p className="text-xs text-ink-3 border border-line bg-canvas px-4 py-3">台本・メインコピー・フック・訴求ポイントは、最後に「登録する」を押した後にAIが動画から自動で作ります。ここではファイルかURLだけ入れてください。</p>
       ) : null}
 
       {kind === "video" ? (
-        <div className="flex flex-col gap-2">
-          <SectionLabel>台本（秒数ごと・修正できます）</SectionLabel>
-          {c.script.length > 0 ? (
-            <div className="flex flex-col">
-              {c.script.map((r, i) => (
-                <div key={i} className="grid grid-cols-[6.5rem_1fr_auto] items-start border border-line -mt-px first:mt-0 bg-white">
-                  <div className="flex items-center gap-0.5 px-2 pt-2.5 text-sm font-bold">
-                    <input value={r.from} onChange={(e) => setRow(i, { from: e.target.value })} aria-label="開始秒" inputMode="numeric" className="w-7 text-right outline-none focus:bg-canvas" />
-                    〜
-                    <input value={r.to} onChange={(e) => setRow(i, { to: e.target.value })} aria-label="終了秒" inputMode="numeric" className="w-7 text-right outline-none focus:bg-canvas" />
-                    秒
-                  </div>
-                  <div className="flex flex-col min-w-0 py-1">
-                    <input value={r.narration} onChange={(e) => setRow(i, { narration: e.target.value })} placeholder="セリフ・ナレーション" aria-label="セリフ" className="h-8 px-2 text-sm outline-none focus:bg-canvas min-w-0" />
-                    <input value={r.telop} onChange={(e) => setRow(i, { telop: e.target.value })} placeholder="テロップ" aria-label="テロップ" className="h-7 px-2 text-xs text-ink-2 outline-none focus:bg-canvas min-w-0" />
-                    <input value={r.visual} onChange={(e) => setRow(i, { visual: e.target.value })} placeholder="映像の内容" aria-label="映像" className="h-7 px-2 text-xs text-ink-3 outline-none focus:bg-canvas min-w-0" />
-                  </div>
-                  <button type="button" onClick={() => set({ script: c.script.filter((_, j) => j !== i) })} aria-label="行を削除" className="px-3 h-10 text-ink-4 hover:text-ink">×</button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-ink-4">台本はまだありません。秒数ごとに行を追加してください。</p>
-          )}
-          <Button size="sm" className="w-fit" onClick={addRow}>＋ 行を追加</Button>
+        <div className="border-t border-line-3 pt-5">
+          <ExtraVideosEditor state={state} update={update} errors={errors} />
         </div>
       ) : null}
     </div>

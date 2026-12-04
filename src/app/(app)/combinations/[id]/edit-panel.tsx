@@ -152,7 +152,11 @@ export function EditPanel({ id, initial, categories, mediaLocked, market, onClos
   };
 
   return (
-    <div className="bg-white border border-line-2 p-4 w-full md:w-[680px] flex flex-col gap-3">
+    <div className="bg-white border border-line-2 w-full md:w-[680px] h-full flex flex-col">
+      <div className="px-4 py-3 border-b border-line-3 shrink-0">
+        <p className="text-base font-bold">事例を編集</p>
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3">
       <div className="grid gap-3 md:grid-cols-2">
         <Field label="商材名" required error={errors.productName} hint="同じ商材の他の事例にも反映されます">
           <Input value={v.productName} onChange={(e) => set({ productName: e.target.value })} invalid={Boolean(errors.productName)} />
@@ -231,7 +235,8 @@ export function EditPanel({ id, initial, categories, mediaLocked, market, onClos
           <Textarea value={v.judgeReason} onChange={(e) => set({ judgeReason: e.target.value })} />
         </Field>
       ) : null}
-      <div className="flex justify-end gap-2">
+      </div>
+      <div className="flex justify-end gap-2 px-4 py-3 border-t border-line-3 shrink-0 bg-white">
         <Button size="sm" onClick={onClose} disabled={busy}>やめる</Button>
         <Button size="sm" variant="primary" onClick={() => void save()} disabled={busy} aria-busy={busy}>保存</Button>
       </div>

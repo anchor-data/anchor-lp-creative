@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { lpPreviewSchema } from "./lp-preview";
 import { videoAnalysisSchema } from "./video-analysis";
+import { extraVideosSchema, videoSpendSchema } from "./combination-videos";
 
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "日付の形式が正しくありません");
 const nonNegInt = z.coerce.number().int("整数で入力してください").min(0, "0以上の整数で入力してください");
@@ -42,6 +43,8 @@ export const creativeStepSchema = z
     width: optInt,
     height: optInt,
     mainCopy: z.string().max(2000).optional(),
+    /** 1位の動画の配信金額（円・手入力）。 */
+    spend: videoSpendSchema,
     script: z.array(z.object({ from: z.number(), to: z.number(), visual: z.string().default(""), telop: z.string().default(""), narration: z.string().default("") })).default([]),
     sbCreativeId: z.string().optional(),
     analysis: videoAnalysisSchema.optional(),
@@ -108,6 +111,8 @@ export const registrationSchema = z.object({
   sbCandidateId: z.string().optional(),
   product: productStepSchema,
   creative: creativeStepSchema,
+  /** 1位のほかに紐付ける動画（2位・3位）。 */
+  extraVideos: extraVideosSchema,
   article: articleStepSchema,
   combination: combinationStepSchema,
   tags: tagsStepSchema,

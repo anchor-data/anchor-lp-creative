@@ -8,6 +8,7 @@ import type { RegistrationInput } from "@/lib/domain/registration";
 import { recomputeJudgments } from "./judging";
 import { refreshSearchIndex } from "./embeddings";
 import { SB_ALL_CREATIVES } from "@/lib/domain/sb-creative";
+import { buildExtraVideo, linkStatement } from "./combination-videos";
 
 /** Required tag types (訴求軸) must have at least one tag. */
 async function assertRequiredTags(tagIds: readonly string[]): Promise<void> {
@@ -29,6 +30,8 @@ export interface RegistrationResult {
   combinationId: string;
   /** Newly created records whose AI analysis the browser must now run (null = nothing to analyze). */
   analysis: { creativeId: string | null; articleId: string | null };
+  /** 新しく作った2位・3位の動画（extraVideos の何番目か）。ブラウザがAI解析を回す。 */
+  extraAnalysis: { index: number; creativeId: string }[];
 }
 
 export async function register(user: CurrentUser, input: RegistrationInput): Promise<RegistrationResult> {
@@ -111,13 +114,13 @@ export async function register(user: CurrentUser, input: RegistrationInput): Pro
   const combinationId = ulid();
   statements.push({
     sql: `INSERT INTO combinations (id, product_id, creative_id, article_id, media, start_date, end_date, origin, metrics_source, sb_version_id, sb_creative_id,
-            judge_manual, judge_manual_reason, judge_manual_by, judge_manual_at, target_cpa, generation_version_id, created_by, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 'own', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            judge_manual, judge_manual_reason, judge_manual_by, judge_manual_at, target_cpa, generation_version_id, created_by, created_at, updated_at, video_spend)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'own', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [
       combinationId, productId, creativeId, articleId, cb.media, cb.startDate, cb.endDate || null, cb.metricsSource,
       cb.metricsSource === "sb" ? cb.sbVersionId! : null, cb.metricsSource === "sb" ? cb.sbCreativeId! : null,
       cb.override?.judge ?? null, cb.override?.reason || null, cb.override ? user.id : null, cb.override ? now : null, cb.targetCpa ?? null,
-      cb.generationVersionId ?? null, user.id, now, now,
+      cb.generationVersionId ?? null, user.id, now, now, input.creative.spend ?? null,
     ],
   });
   statements.push(audit("combination", combinationId, cb));
@@ -128,6 +131,19 @@ export async function register(user: CurrentUser, input: RegistrationInput): Pro
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`,
       args: [ulid(), combinationId, cb.startDate, cb.endDate || now.slice(0, 10), m.spend, m.imp ?? null, m.click ?? null, m.pv ?? null, m.cv, m.mcv ?? null, m.fsver ?? null, m.oar ?? null, user.id, now],
     });
+  }
+
+  // 4b. 2位・3位の動画（同じファイルは既存のクリエイティブを使う。1位と重複する動画は無視）
+  const linked = new Set<string>([creativeId]);
+  let rank: 2 | 3 = 2;
+  const extraAnalysis: RegistrationResult["extraAnalysis"] = [];
+  for (const [index, v] of input.extraVideos.entries()) {
+    const built = await buildExtraVideo(user, productId, v, now, true);
+    if (linked.has(built.creativeId)) continue;
+    linked.add(built.creativeId);
+    if (!built.reused) extraAnalysis.push({ index, creativeId: built.creativeId });
+    statements.push(...built.statements, linkStatement(combinationId, built.creativeId, rank, user.id, now, v.spend ?? null));
+    rank = 3;
   }
 
   // 5. Tags & memos
@@ -161,7 +177,7 @@ export async function register(user: CurrentUser, input: RegistrationInput): Pro
   // Judge and index right away; failures are picked up by J-07 / J-09.
   await recomputeJudgments({ ids: [combinationId], userId: user.id }).catch(logWarn("judge after register"));
   await refreshSearchIndex([combinationId]).catch(logWarn("index after register"));
-  return { combinationId, analysis: { creativeId: analyzeCreative ? creativeId : null, articleId: analyzeArticle ? articleId : null } };
+  return { combinationId, analysis: { creativeId: analyzeCreative ? creativeId : null, articleId: analyzeArticle ? articleId : null }, extraAnalysis };
 }
 
 function logWarn(msg: string) {

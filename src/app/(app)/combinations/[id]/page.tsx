@@ -3,17 +3,19 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/server/auth";
 import { listCategoriesAdmin } from "@/server/services/admin";
 import { ApiError } from "@/server/http";
-import { getCombinationDetail, getTopVideos, type CombinationDetail, type TopVideo } from "@/server/services/combination-detail";
+import { getCombinationDetail, type CombinationDetail } from "@/server/services/combination-detail";
 import { blockLabel, JUDGE_LABEL } from "@/lib/domain/constants";
 import { can, canDelete } from "@/lib/domain/permissions";
 import { date, dateTime, int, pct, yen } from "@/lib/format";
 import { Card, CardTitle, Chip, JudgeBadge, LinkButton, MarketJudgeBadge, MediaBadge, SourceBadge, StatTile } from "@/components/ui";
 import { DetailActions, JudgeBasisLine, MemoComposer } from "./detail-client";
-import { ArticleAnalyzeButton, CreativeAnalysisPanel } from "./media-panels";
+import { ArticleAnalyzeButton } from "./media-panels";
+import { VideoBlock, aspect } from "./video-block";
+import { Fold } from "./fold";
 import { ArticleEmbed } from "./article-embed";
-import { DriveEmbed } from "@/components/drive-embed";
-import { LpOgpCard, LpPreviewImage } from "@/components/lp-preview";
-import { driveFileId } from "@/lib/domain/drive";
+import { listExtraVideos } from "@/server/services/combination-videos";
+import { MAX_VIDEOS } from "@/lib/domain/combination-videos";
+import { AddVideoForm, RemoveVideoButton } from "./extra-videos-panel";
 
 export default async function CombinationPage({ params, searchParams }: PageProps<"/combinations/[id]">) {
   const user = await requireUser("view");
@@ -27,8 +29,8 @@ export default async function CombinationPage({ params, searchParams }: PageProp
     throw err;
   }
   const canEdit = can(user.role, "edit_any") || (can(user.role, "edit_own") && user.id === d.createdBy.id);
-  const [topVideos, cats] = await Promise.all([
-    getTopVideos(id),
+  const [extraVideos, cats] = await Promise.all([
+    listExtraVideos(id),
     canEdit ? listCategoriesAdmin() : Promise.resolve([]),
   ]);
   const categoryOptions = cats.filter((c) => !c.parentId && c.isActive).map((p) => ({
@@ -49,27 +51,18 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         ← {d.category.name}のギャラリーに戻る
       </Link>
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex flex-col gap-2.5">
+      <div className="flex flex-col gap-2.5 min-w-0">
           <div className="flex flex-wrap gap-1.5">
             <SourceBadge origin={d.origin} long />
             {d.origin === "market" ? <MarketJudgeBadge /> : <JudgeBadge judge={d.judge} manual={Boolean(d.judgeManual) && !d.judgeManual?.reason} detail={d.judgeManual?.reason || undefined} />}
             <MediaBadge media={d.media} />
             <Chip>配信期間 {date(d.startDate)}〜{d.endDate ? date(d.endDate) : "配信中"}</Chip>
           </div>
-          <h1 className="text-[28px] font-bold leading-tight">
-            {d.article.title?.trim() || `${d.product.name}（${d.category.name}）`}
-          </h1>
-          <WhoWhat d={d} />
-          <p className="text-sm text-ink-3">
-            {d.category.parentName ? `${d.category.parentName} ＞ ` : ""}
-            {d.category.name}　｜　登録：{d.createdBy.name}　｜　{date(d.createdAt)}
-          </p>
-          {d.origin === "own" && !d.judgeManual ? <JudgeBasisLine basis={d.basis} /> : null}
-          {d.autoChangedSinceManual ? <p className="text-sm text-orange font-bold">自動判定が変わりました（現在の自動判定：{d.judgeAuto ? JUDGE_LABEL[d.judgeAuto] : "—"}）</p> : null}
-          {d.judgeManual ? <p className="text-xs text-ink-3">手動判定（{d.judgeManual.by ?? "—"}・{dateTime(d.judgeManual.at)}）</p> : null}
-        </div>
-        <DetailActions
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+            <h1 className="text-[28px] font-bold leading-tight min-w-0 flex-1">
+              {d.article.title?.trim() || `${d.product.name}（${d.category.name}）`}
+            </h1>
+            <DetailActions
           id={d.id}
           canEdit={canEdit}
           canDelete={canDelete(user.role, user.id, d.createdBy.id)}
@@ -89,6 +82,16 @@ export default async function CombinationPage({ params, searchParams }: PageProp
             market: d.origin === "market",
           }}
         />
+          </div>
+          <WhoWhat d={d} />
+          <p className="text-sm text-ink-3">
+            クライアント：{d.product.clientName}　｜　{d.product.name}　｜　
+            {d.category.parentName ? `${d.category.parentName} ＞ ` : ""}
+            {d.category.name}　｜　登録：{d.createdBy.name}　｜　{date(d.createdAt)}
+          </p>
+          {d.origin === "own" && !d.judgeManual ? <JudgeBasisLine basis={d.basis} /> : null}
+          {d.autoChangedSinceManual ? <p className="text-sm text-orange font-bold">自動判定が変わりました（現在の自動判定：{d.judgeAuto ? JUDGE_LABEL[d.judgeAuto] : "—"}）</p> : null}
+          {d.judgeManual ? <p className="text-xs text-ink-3">手動判定（{d.judgeManual.by ?? "—"}・{dateTime(d.judgeManual.at)}）</p> : null}
       </div>
 
       {d.origin === "own" ? (
@@ -112,76 +115,79 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         </div>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-2">
-        <Card className="p-5">
-          <CardTitle>クリエイティブ　{kindLabel}</CardTitle>
-          <div className="flex flex-col sm:flex-row gap-4">
-            <CreativeMedia d={d} />
-            <div className="flex-1 min-w-0">
-              {d.creative.mainCopy ? (
-                <div className="mb-4">
-                  <p className="text-xs font-bold text-ink-3 mb-1">メインコピー</p>
-                  <p className="text-sm">{d.creative.mainCopy}</p>
-                </div>
-              ) : null}
-              <p className="text-xs font-bold text-ink-3 mb-2">台本（この記事の動画・配信金額順 上位{topVideos.length || 1}本）</p>
-              <TopVideoScripts videos={topVideos} current={d} />
-            </div>
-          </div>
-          {d.creative.kind === "video" ? (
-            <div className="mt-5 border-t border-line-3 pt-4">
-              <p className="text-xs font-bold text-ink-3 mb-2">動画の解析（AI）</p>
-              <CreativeAnalysisPanel
-                creativeId={d.creative.id}
-                r2Key={d.creative.r2Key}
-                sourceUrl={d.creative.sourceUrl}
-                mainCopy={d.creative.mainCopy}
-                productName={d.product.name}
-                analysis={d.creative.analysis}
-                hasScript={d.creative.script.length > 0}
-                canEdit={can(user.role, "register")}
-              />
-            </div>
-          ) : null}
-        </Card>
+      <div className="grid gap-5 xl:grid-cols-2 items-start">
+        <div className="flex flex-col gap-5">
+          {(() => {
+            const isVideo = d.creative.kind === "video";
+            const nextRank = extraVideos.some((v) => v.rank === 2) ? 3 : 2;
+            const addButton = isVideo && canEdit && extraVideos.length < MAX_VIDEOS - 1
+              ? <div className="mt-5"><AddVideoForm combinationId={d.id} nextRank={nextRank} /></div>
+              : null;
+            return (
+              <>
+                <Card className="p-5">
+                  <VideoBlock rank={1} meta={kindLabel.replace(/^動画 ?/, "")} creative={d.creative} productName={d.product.name} canAnalyze={can(user.role, "register")} spend={d.videoSpend} combinationId={d.id} canEditSpend={canEdit} />
+                  {extraVideos.length === 0 ? addButton : null}
+                </Card>
+                {extraVideos.map((v, i) => (
+                  <Card key={v.creativeId} className="p-5">
+                    <VideoBlock
+                      rank={v.rank}
+                      meta={[v.durationSec ? `${Math.round(v.durationSec)}秒` : "", v.width && v.height ? aspect(v.width, v.height) : ""].filter(Boolean).join("・")}
+                      creative={{ id: v.creativeId, kind: "video", r2Key: v.r2Key, sourceUrl: v.sourceUrl, width: v.width, height: v.height, mainCopy: v.mainCopy, script: v.script, analysis: v.analysis, analyzing: v.analyzing }}
+                      productName={d.product.name}
+                      canAnalyze={can(user.role, "register")}
+                      spend={v.spend}
+                      combinationId={d.id}
+                      canEditSpend={canEdit}
+                      action={canEdit ? <RemoveVideoButton combinationId={d.id} creativeId={v.creativeId} rank={v.rank} /> : null}
+                    />
+                    {i === extraVideos.length - 1 ? addButton : null}
+                  </Card>
+                ))}
+              </>
+            );
+          })()}
+        </div>
 
         <Card className="p-5">
-          <CardTitle aside={d.article.screenshotKey ? <a href={`/api/files/${d.article.screenshotKey}`} target="_blank" rel="noreferrer" className="text-sm underline">全画面を見る</a> : null}>記事LP</CardTitle>
-          <div className="flex flex-col sm:flex-row gap-4">
+          <CardTitle aside={
+            <span className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-sm">
+              <a href={d.article.url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">記事LPを開く ↗</a>
+              {d.article.finalLpUrl ? <a href={d.article.finalLpUrl} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">最終LPを開く ↗</a> : null}
+              {d.article.screenshotKey ? <a href={`/api/files/${d.article.screenshotKey}`} target="_blank" rel="noreferrer" className="underline underline-offset-2">全画面を見る</a> : null}
+            </span>
+          }>記事LP</CardTitle>
+          <div className="flex flex-col gap-4">
             <ArticleEmbed
               url={d.article.finalLpUrl ?? d.article.url}
               preview={d.article.preview}
               screenshotKey={d.article.fvKey ?? d.article.screenshotKey}
             />
-            <div className="flex-1 min-w-0 flex flex-col gap-3">
-              <LpOgpCard preview={d.article.preview} url={d.article.url} fallbackTitle={d.article.title} />
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <p className="text-xs font-bold text-ink-3">記事の構成（AIで分解）</p>
+            <div className="min-w-0 flex flex-col gap-3">
+              <Fold title="記事の構成（AIで分解）" hint={d.article.blocks.length > 0 ? `${d.article.blocks.length}ブロック` : "未登録"}>
+                <div className="flex flex-col gap-3">
+                  {d.article.blocks.length > 0 ? (
+                    <ol className="flex flex-col gap-2 text-sm">
+                      {d.article.blocks.map((b, i) => (
+                        <li key={i}>
+                          <span className="font-bold">{i + 1}. {blockLabel(b.type)}</span>：{b.heading}
+                          {b.summary ? <span className="block text-xs text-ink-3 mt-0.5 pl-4">{b.summary}</span> : null}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-sm text-ink-4">構成ブロックは未登録です</p>
+                  )}
                   {can(user.role, "register") ? <ArticleAnalyzeButton articleId={d.article.id} hasBlocks={d.article.blocks.length > 0} /> : null}
                 </div>
-                {d.article.blocks.length > 0 ? (
-                  <ol className="flex flex-col gap-2 text-sm">
-                    {d.article.blocks.map((b, i) => (
-                      <li key={i}>
-                        <span className="font-bold">{i + 1}. {blockLabel(b.type)}</span>：{b.heading}
-                        {b.summary ? <span className="block text-xs text-ink-3 mt-0.5 pl-4">{b.summary}</span> : null}
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="text-sm text-ink-4">構成ブロックは未登録です</p>
-                )}
-              </div>
-              <dl className="text-xs flex flex-col gap-1 break-all">
-                <div><dt className="inline text-ink-3">記事LP：</dt><dd className="inline"><a className="underline" href={d.article.url} target="_blank" rel="noreferrer noopener">{d.article.url}</a></dd></div>
-                {d.article.finalLpUrl ? <div><dt className="inline text-ink-3">最終LP：</dt><dd className="inline"><a className="underline" href={d.article.finalLpUrl} target="_blank" rel="noreferrer noopener">{d.article.finalLpUrl}</a></dd></div> : null}
-              </dl>
+              </Fold>
             </div>
           </div>
         </Card>
       </div>
 
+      <div className="grid gap-5 xl:grid-cols-2 items-start">
       <Card className="p-5">
         <CardTitle>勝因メモ</CardTitle>
         <div className="flex flex-col gap-3">
@@ -198,7 +204,6 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         </div>
       </Card>
 
-      <div className="grid gap-5 xl:grid-cols-2">
         <Card className="p-5">
           <CardTitle>連携情報</CardTitle>
           {d.sb ? (
@@ -229,52 +234,6 @@ export default async function CombinationPage({ params, searchParams }: PageProp
   );
 }
 
-function aspect(w: number, h: number): string {
-  const g = (a: number, b: number): number => (b === 0 ? a : g(b, a % b));
-  const d = g(w, h);
-  return `${w / d}:${h / d}`;
-}
-
-function CreativeMedia({ d }: { d: CombinationDetail }) {
-  const src = d.creative.r2Key ? `/api/files/${d.creative.r2Key}` : null;
-  const landscape = Boolean(d.creative.width && d.creative.height && d.creative.width > d.creative.height);
-  const box = `relative w-full shrink-0 bg-ink-3 overflow-hidden flex items-center justify-center ${landscape ? "sm:w-[320px] aspect-video self-start" : "sm:w-[200px] h-[356px]"}`;
-  if (!src && driveFileId(d.creative.sourceUrl)) {
-    return (
-      <div className={`${box} flex-col`}>
-        <DriveEmbed url={d.creative.sourceUrl!} className="w-full h-full" />
-        <a href={d.creative.sourceUrl!} target="_blank" rel="noreferrer noopener" className="absolute right-1.5 top-1.5 bg-white/90 text-[11px] px-1.5 py-0.5 underline">ドライブで開く</a>
-      </div>
-    );
-  }
-  if (src && d.creative.kind === "video") {
-    return (
-      <div className={box}>
-        <video src={src} controls preload="metadata" className="w-full h-full object-contain" />
-      </div>
-    );
-  }
-  if (src) {
-    return (
-      <a href={src} target="_blank" rel="noreferrer" className={`${box} bg-thumb`}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- private R2 file */}
-        <img src={src} alt="バナー" className="w-full h-full object-contain" />
-      </a>
-    );
-  }
-  return (
-    <div className={box}>
-      {d.creative.sourceUrl ? (
-        <a href={d.creative.sourceUrl} target="_blank" rel="noreferrer noopener" className="flex size-14 items-center justify-center bg-white text-2xl" aria-label="クリエイティブを開く">
-          ▶
-        </a>
-      ) : (
-        <span className="text-white text-xs">ファイル未登録</span>
-      )}
-    </div>
-  );
-}
-
 const TARGET_FORMAT: Record<string, (v: number) => string> = { spend: (v) => yen(v), cpa: (v) => yen(v), cv: (v) => int(v), mcvr: (v) => pct(v) };
 
 /** 判定基準（カテゴリ）の「当たり」しきい値を目標として出す。未設定なら null。 */
@@ -297,35 +256,4 @@ function WhoWhat({ d }: { d: CombinationDetail }) {
       </div>
     ) : null;
   return <div className="flex flex-col gap-1.5">{row("WHO", who)}{row("WHAT", what)}</div>;
-}
-
-/** 台本：配信金額順の上位の動画をアコーディオンで。 */
-function TopVideoScripts({ videos, current }: { videos: TopVideo[]; current: CombinationDetail }) {
-  const rows = videos.length > 0 ? videos : [{ id: current.id, mainCopy: current.creative.mainCopy, spend: current.totals.spend, script: current.creative.script, isSelf: true }];
-  return (
-    <div className="flex flex-col gap-2">
-      {rows.map((v, i) => (
-        <details key={v.id} className="border border-line-3 bg-white" open={v.isSelf && rows.length === 1}>
-          <summary className="cursor-pointer px-3 py-2 text-sm flex flex-wrap items-center justify-between gap-2">
-            <span className="min-w-0 truncate"><span className="font-bold">{i + 1}位</span>　{v.mainCopy ?? "（メインコピーなし）"}{v.isSelf ? "（この組み合わせ）" : ""}</span>
-            <span className="text-xs text-ink-3 shrink-0">配信金額 <b className="text-ink">{yen(v.spend)}</b></span>
-          </summary>
-          <div className="px-3 pb-3 pt-1 border-t border-line-3">
-            {v.script.length > 0 ? (
-              <ol className="flex flex-col gap-2.5">
-                {v.script.map((s, j) => (
-                  <li key={j} className="flex gap-3 text-sm">
-                    <span className="w-16 shrink-0 text-ink-3">{s.from}〜{s.to}秒</span>
-                    <span>{[s.narration, s.telop && `［テロップ］${s.telop}`, s.visual && `［映像］${s.visual}`].filter(Boolean).join(" ")}</span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="text-sm text-ink-4">台本は登録されていません</p>
-            )}
-          </div>
-        </details>
-      ))}
-    </div>
-  );
 }

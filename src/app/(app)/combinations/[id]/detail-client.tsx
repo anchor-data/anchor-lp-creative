@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { JudgeBasis } from "@/lib/domain/judge";
 import { basisSummary, formatMetric, thresholdText } from "@/lib/domain/judge-text";
 import { METRIC_LABEL } from "@/lib/domain/constants";
@@ -52,6 +52,22 @@ export function JudgeBasisLine({ basis }: { basis: JudgeBasis | null }) {
   );
 }
 
+/** 編集パネルをモーダルで出す（背景クリック・Escで閉じる）。 */
+function EditModal({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4 py-10" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label="事例を編集" className="shadow-lg max-w-full h-[min(760px,calc(100vh-5rem))] flex">{children}</div>
+    </div>
+  );
+}
+
 interface DetailActionsProps {
   id: string;
   canEdit: boolean;
@@ -67,10 +83,10 @@ export function DetailActions({ id, canEdit, canDelete, edit }: DetailActionsPro
   const [busy, setBusy] = useState(false);
 
   return (
-    <div className="flex flex-col items-end gap-3">
+    <div className="contents">
       <div className="flex flex-wrap gap-2.5 justify-end">
         {canEdit ? (
-          <Button className="hidden md:inline-flex" onClick={() => setEditing((o) => !o)}>編集</Button>
+          <Button className="hidden md:inline-flex" onClick={() => setEditing(true)}>編集</Button>
         ) : null}
         {canDelete ? (
           <Button
@@ -103,7 +119,7 @@ export function DetailActions({ id, canEdit, canDelete, edit }: DetailActionsPro
           この組み合わせを参考に生成
         </LinkButton>
       </div>
-      {editing ? <EditPanel id={id} {...edit} onClose={() => setEditing(false)} /> : null}
+      {editing ? <EditModal onClose={() => setEditing(false)}><EditPanel id={id} {...edit} onClose={() => setEditing(false)} /></EditModal> : null}
     </div>
   );
 }

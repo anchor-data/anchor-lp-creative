@@ -152,6 +152,7 @@ export const combinations = sqliteTable("combinations", {
   id: text("id").primaryKey(),
   productId: text("product_id").notNull(),
   creativeId: text("creative_id").notNull(),
+  videoSpend: integer("video_spend"),
   articleId: text("article_id").notNull(),
   media: text("media").notNull(),
   startDate: text("start_date").notNull(),
@@ -178,6 +179,20 @@ export const combinations = sqliteTable("combinations", {
   ...timestamps,
   deletedAt: text("deleted_at"),
 });
+
+/** 2位・3位の動画（1位は combinations.creative_id）。migrations/0009 */
+export const combinationVideos = sqliteTable(
+  "combination_videos",
+  {
+    combinationId: text("combination_id").notNull(),
+    creativeId: text("creative_id").notNull(),
+    rank: integer("rank").notNull(),
+    spend: integer("spend"),
+    createdBy: text("created_by").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.combinationId, t.creativeId] })],
+);
 
 export const memos = sqliteTable("memos", {
   id: text("id").primaryKey(),

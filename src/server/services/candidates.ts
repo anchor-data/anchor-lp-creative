@@ -8,6 +8,7 @@ import type { CurrentUser } from "../auth";
 import type { JudgeBasis, JudgeResult } from "@/lib/domain/judge";
 import { DISMISS_REASONS } from "@/lib/domain/constants";
 import { SB_ALL_CREATIVES_LABEL, isAllCreatives } from "@/lib/domain/sb-creative";
+import { parseLpPreview, type LpPreview } from "@/lib/domain/lp-preview";
 import { refreshSearchIndex } from "./embeddings";
 import { SB_CANDIDATE_ORDER } from "./sb-candidate-order";
 
@@ -20,8 +21,11 @@ export interface SbCandidate {
   id: string;
   pageId: string | null;
   pageName: string | null;
+  versionId: string;
   versionName: string | null;
   versionUrl: string | null;
+  /** The article LP's first-view images when already fetched (null = not fetched yet). */
+  versionPreview: LpPreview | null;
   creativeId: string;
   creativeName: string | null;
   /** Ad parameters behind a Version total (creative "*"); null for a single parameter. */
@@ -70,7 +74,7 @@ export async function listSbCandidates(filter: SbCandidateFilter): Promise<{ ite
     args,
   });
   const res = await getRawClient().execute({
-    sql: `SELECT sc.*, v.page_id, v.name vname, v.url vurl, sp.name pname, cr.name cname,
+    sql: `SELECT sc.*, v.page_id, v.name vname, v.url vurl, v.preview_json vpreview, sp.name pname, cr.name cname,
                  (SELECT COUNT(DISTINCT m.sb_creative_id) FROM sb_metrics_daily m WHERE m.sb_version_id = sc.sb_version_id AND m.media = sc.media AND m.sb_creative_id <> '*') n_params,
                  t.spend t_spend, t.cv t_cv, t.mcv t_mcv, t.base t_base, t.fsver t_fsver, t.oar t_oar
           FROM sb_candidates sc LEFT JOIN sb_versions v ON v.id = sc.sb_version_id
@@ -87,7 +91,7 @@ export async function listSbCandidates(filter: SbCandidateFilter): Promise<{ ite
     args: [...args, limit],
   });
   const items = res.rows.map((r) => ({
-    id: String(r.id), pageId: str(r.page_id), pageName: str(r.pname), versionName: str(r.vname), versionUrl: str(r.vurl), creativeId: String(r.sb_creative_id), creativeName: str(r.cname),
+    id: String(r.id), pageId: str(r.page_id), pageName: str(r.pname), versionId: String(r.sb_version_id), versionName: str(r.vname), versionUrl: str(r.vurl), versionPreview: parseLpPreview(r.vpreview), creativeId: String(r.sb_creative_id), creativeName: str(r.cname),
     parameterCount: isAllCreatives(str(r.sb_creative_id)) ? num(r.n_params) : null,
     media: String(r.media), judge: r.judge as JudgeResult, basis: JSON.parse(String(r.summary_json)) as JudgeBasis, status: String(r.status),
     dismissReason: str(r.dismiss_reason), firstSeenAt: String(r.first_seen_at), categoryId: str(r.category_id),

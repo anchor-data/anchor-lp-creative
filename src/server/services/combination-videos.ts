@@ -8,6 +8,7 @@ import { can } from "@/lib/domain/permissions";
 import { MAX_EXTRA_VIDEOS, nextFreeRank, type ExtraVideoInput } from "@/lib/domain/combination-videos";
 import type { ScriptScene } from "./combination-detail";
 import { parseVideoAnalysis, type VideoAnalysis } from "@/lib/domain/video-analysis";
+import { isAnalyzing } from "@/lib/domain/analysis-state";
 import { refreshSearchIndex } from "./embeddings";
 
 const str = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
@@ -25,12 +26,13 @@ export interface ExtraVideo {
   mainCopy: string | null;
   script: ScriptScene[];
   analysis: VideoAnalysis | null;
+  analyzing: boolean;
 }
 
 /** 2位・3位の動画（順位の順）。 */
 export async function listExtraVideos(combinationId: string): Promise<ExtraVideo[]> {
   const res = await getRawClient().execute({
-    sql: `SELECT cv.rank, cr.id, cr.r2_key, cr.source_url, cr.thumbnail_r2_key, cr.duration_sec, cr.width, cr.height, cr.main_copy, cr.script_json, cr.analysis_json
+    sql: `SELECT cv.rank, cr.id, cr.r2_key, cr.source_url, cr.thumbnail_r2_key, cr.duration_sec, cr.width, cr.height, cr.main_copy, cr.script_json, cr.analysis_json, cr.analysis_status, cr.updated_at
           FROM combination_videos cv JOIN creatives cr ON cr.id = cv.creative_id
           WHERE cv.combination_id = ? AND cr.deleted_at IS NULL ORDER BY cv.rank`,
     args: [combinationId],
@@ -39,6 +41,7 @@ export async function listExtraVideos(combinationId: string): Promise<ExtraVideo
     creativeId: String(r.id), rank: Number(r.rank) === 3 ? 3 : 2, r2Key: str(r.r2_key), sourceUrl: str(r.source_url), thumbnailKey: str(r.thumbnail_r2_key),
     durationSec: num(r.duration_sec), width: num(r.width), height: num(r.height), mainCopy: str(r.main_copy),
     script: r.script_json ? (JSON.parse(String(r.script_json)) as ScriptScene[]) : [], analysis: parseVideoAnalysis(r.analysis_json),
+    analyzing: isAnalyzing(r.analysis_status, r.updated_at),
   }));
 }
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { isAnalyzing } from "@/lib/domain/analysis-state";
 import { and, eq, isNull } from "drizzle-orm";
 import { ulid } from "ulid";
 import { getDb, getRawClient } from "../db/client";
@@ -65,7 +66,7 @@ export interface CombinationDetail {
   createdAt: string;
   category: { id: string; name: string; parentId: string | null; parentName: string | null };
   product: { id: string; name: string; clientName: string; targetGender: string | null; targetAge: string | null; targetPain: string | null; priceRange: string | null; usp: string | null; offer: string | null };
-  creative: { id: string; kind: "video" | "banner"; durationSec: number | null; width: number | null; height: number | null; mainCopy: string | null; script: ScriptScene[]; r2Key: string | null; sourceUrl: string | null; thumbnailKey: string | null; analysis: VideoAnalysis | null };
+  creative: { id: string; kind: "video" | "banner"; durationSec: number | null; width: number | null; height: number | null; mainCopy: string | null; script: ScriptScene[]; r2Key: string | null; sourceUrl: string | null; thumbnailKey: string | null; analysis: VideoAnalysis | null; analyzing: boolean };
   article: { id: string; url: string; finalLpUrl: string | null; title: string | null; blocks: ArticleBlock[]; screenshotKey: string | null; fvKey: string | null; bodyText: string | null; preview: LpPreview | null };
   judge: JudgeResult | null;
   judgeAuto: JudgeResult | null;
@@ -179,7 +180,7 @@ export async function getCombinationDetail(id: string, opts: { includeDeleted?: 
   const res = await client.execute({
     sql: `SELECT c.*, p.name p_name, p.client_name, p.target_gender, p.target_age, p.target_pain, p.usp, p.offer, p.price_range, p.category_id,
                  cat.name cat_name, cat.parent_id cat_parent, pc.name parent_name,
-                 cr.kind, cr.duration_sec, cr.width, cr.height, cr.main_copy, cr.script_json, cr.r2_key, cr.source_url, cr.thumbnail_r2_key, cr.analysis_json,
+                 cr.kind, cr.duration_sec, cr.width, cr.height, cr.main_copy, cr.script_json, cr.r2_key, cr.source_url, cr.thumbnail_r2_key, cr.analysis_json, cr.analysis_status AS cr_analysis_status, cr.updated_at AS cr_updated_at,
                  a.url a_url, a.final_lp_url, a.title a_title, a.blocks_json, a.screenshot_r2_key, a.fv_r2_key, a.body_text, a.preview_json,
                  u.name creator_name, mu.name manual_by_name
           FROM combinations c
@@ -254,7 +255,7 @@ export async function getCombinationDetail(id: string, opts: { includeDeleted?: 
     createdAt: String(r.created_at),
     category: { id: categoryId, name: String(r.cat_name), parentId: str(r.cat_parent), parentName: str(r.parent_name) },
     product: { id: String(r.product_id), name: String(r.p_name), clientName: String(r.client_name), targetGender: str(r.target_gender), targetAge: str(r.target_age), targetPain: str(r.target_pain), priceRange: str(r.price_range), usp: str(r.usp), offer: str(r.offer) },
-    creative: { id: String(r.creative_id), kind: r.kind as "video" | "banner", durationSec: num(r.duration_sec), width: num(r.width), height: num(r.height), mainCopy: str(r.main_copy), script, r2Key: str(r.r2_key), sourceUrl: str(r.source_url), thumbnailKey: str(r.thumbnail_r2_key), analysis: parseVideoAnalysis(r.analysis_json) },
+    creative: { id: String(r.creative_id), kind: r.kind as "video" | "banner", durationSec: num(r.duration_sec), width: num(r.width), height: num(r.height), mainCopy: str(r.main_copy), script, r2Key: str(r.r2_key), sourceUrl: str(r.source_url), thumbnailKey: str(r.thumbnail_r2_key), analysis: parseVideoAnalysis(r.analysis_json), analyzing: isAnalyzing(r.cr_analysis_status, r.cr_updated_at) },
     article: { id: String(r.article_id), url: String(r.a_url), finalLpUrl: str(r.final_lp_url), title: str(r.a_title), blocks, screenshotKey: str(r.screenshot_r2_key), fvKey: str(r.fv_r2_key), bodyText: str(r.body_text), preview: parseLpPreview(r.preview_json) },
     judge: origin === "market" ? null : finalJudge(manual?.value as "hit" | "fair" | "miss" | null ?? null, judgeAuto),
     judgeAuto,

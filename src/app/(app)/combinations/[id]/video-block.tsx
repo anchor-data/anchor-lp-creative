@@ -80,7 +80,7 @@ function ScriptList({ script }: { script: ScriptScene[] }) {
 interface VideoBlockProps {
   rank: number;
   meta: string;
-  creative: MediaSource & { id: string; mainCopy: string | null; script: ScriptScene[]; analysis: VideoAnalysis | null };
+  creative: MediaSource & { id: string; mainCopy: string | null; script: ScriptScene[]; analysis: VideoAnalysis | null; analyzing: boolean };
   productName: string;
   canAnalyze: boolean;
   /** この動画の配信金額（円）。取得できていなければ null（「— 円」と表示）。 */
@@ -111,10 +111,10 @@ export function VideoBlock({ rank, meta, creative, productName, canAnalyze, spen
           ) : null}
           {isVideo ? (
             <>
-              <Fold title="台本" hint={creative.script.length > 0 ? `${creative.script.length}シーン` : "未登録"}>
+              <Fold title="台本" hint={creative.analyzing ? "分析中…" : creative.script.length > 0 ? `${creative.script.length}シーン` : "未登録"} busy={creative.analyzing}>
                 <ScriptList script={creative.script} />
               </Fold>
-              <Fold title="動画の解析（AI）" hint={creative.analysis ? undefined : "未解析"}>
+              <Fold title="動画の解析（AI）" hint={creative.analyzing ? "分析中…" : creative.analysis ? undefined : "未解析"} busy={creative.analyzing}>
                 <CreativeAnalysisPanel
                   creativeId={creative.id}
                   r2Key={creative.r2Key}

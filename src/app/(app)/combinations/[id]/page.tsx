@@ -116,31 +116,34 @@ export default async function CombinationPage({ params, searchParams }: PageProp
 
       <div className="grid gap-5 xl:grid-cols-2 items-start">
         <div className="flex flex-col gap-5">
-          <Card className="p-5">
-            <VideoBlock rank={1} meta={kindLabel.replace(/^動画 ?/, "")} creative={d.creative} productName={d.product.name} canAnalyze={can(user.role, "register")} />
-          </Card>
-
-          {d.creative.kind === "video" && (extraVideos.length > 0 || canEdit) ? (
-            <Card className="p-5">
-              <CardTitle>この記事LPのほかの動画（1位を含め最大{MAX_VIDEOS}本）</CardTitle>
-              <div className="flex flex-col gap-6">
-                {extraVideos.length === 0 ? <p className="text-sm text-ink-4">1位のほかに紐付いた動画はありません</p> : null}
-                {extraVideos.map((v) => (
-                  <div key={v.creativeId} className="border-t border-line-3 first:border-t-0 first:pt-0 pt-6">
+          {(() => {
+            const isVideo = d.creative.kind === "video";
+            const nextRank = extraVideos.some((v) => v.rank === 2) ? 3 : 2;
+            const addButton = isVideo && canEdit && extraVideos.length < MAX_VIDEOS - 1
+              ? <div className="mt-5"><AddVideoForm combinationId={d.id} nextRank={nextRank} /></div>
+              : null;
+            return (
+              <>
+                <Card className="p-5">
+                  <VideoBlock rank={1} meta={kindLabel.replace(/^動画 ?/, "")} creative={d.creative} productName={d.product.name} canAnalyze={can(user.role, "register")} />
+                  {extraVideos.length === 0 ? addButton : null}
+                </Card>
+                {extraVideos.map((v, i) => (
+                  <Card key={v.creativeId} className="p-5">
                     <VideoBlock
                       rank={v.rank}
                       meta={[v.durationSec ? `${Math.round(v.durationSec)}秒` : "", v.width && v.height ? aspect(v.width, v.height) : ""].filter(Boolean).join("・")}
-                      creative={{ id: v.creativeId, kind: "video", r2Key: v.r2Key, sourceUrl: v.sourceUrl, width: v.width, height: v.height, mainCopy: v.mainCopy, script: v.script, analysis: v.analysis }}
+                      creative={{ id: v.creativeId, kind: "video", r2Key: v.r2Key, sourceUrl: v.sourceUrl, width: v.width, height: v.height, mainCopy: v.mainCopy, script: v.script, analysis: v.analysis, analyzing: v.analyzing }}
                       productName={d.product.name}
                       canAnalyze={can(user.role, "register")}
                       action={canEdit ? <RemoveVideoButton combinationId={d.id} creativeId={v.creativeId} rank={v.rank} /> : null}
                     />
-                  </div>
+                    {i === extraVideos.length - 1 ? addButton : null}
+                  </Card>
                 ))}
-                {canEdit && extraVideos.length < MAX_VIDEOS - 1 ? <AddVideoForm combinationId={d.id} nextRank={extraVideos.some((v) => v.rank === 2) ? 3 : 2} /> : null}
-              </div>
-            </Card>
-          ) : null}
+              </>
+            );
+          })()}
         </div>
 
         <Card className="p-5">

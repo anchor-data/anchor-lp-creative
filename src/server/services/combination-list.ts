@@ -1,3 +1,4 @@
+import { isAnalyzing } from "@/lib/domain/analysis-state";
 import "server-only";
 import { parseLpPreview, previewImage } from "@/lib/domain/lp-preview";
 import { z } from "zod";
@@ -252,9 +253,6 @@ export async function listCombinations(q: ListQuery): Promise<ListResult> {
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 const strOrNull = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 
-/** A run whose tab was closed never reports back: treat 'analyzing' older than this as failed. */
-const ANALYSIS_STALE_MS = 30 * 60_000;
-
 function cardAnalysis(r: Record<string, unknown>): CardRow["analysis"] {
   const states = [
     [r.cr_analysis_status, r.cr_updated_at],
@@ -262,7 +260,7 @@ function cardAnalysis(r: Record<string, unknown>): CardRow["analysis"] {
   ] as const;
   let result: CardRow["analysis"] = null;
   for (const [status, updatedAt] of states) {
-    if (status === "analyzing" && Date.now() - Date.parse(String(updatedAt)) < ANALYSIS_STALE_MS) return "analyzing";
+    if (status === "analyzing" && isAnalyzing(status, updatedAt)) return "analyzing";
     if (status === "analyzing" || status === "failed") result = "failed";
   }
   return result;

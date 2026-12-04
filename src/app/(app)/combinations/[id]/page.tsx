@@ -144,7 +144,13 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         </div>
 
         <Card className="p-5">
-          <CardTitle aside={d.article.screenshotKey ? <a href={`/api/files/${d.article.screenshotKey}`} target="_blank" rel="noreferrer" className="text-sm underline">全画面を見る</a> : null}>記事LP</CardTitle>
+          <CardTitle aside={
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              <a href={d.article.url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">記事LPを開く ↗</a>
+              {d.article.finalLpUrl ? <a href={d.article.finalLpUrl} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">最終LPを開く ↗</a> : null}
+              {d.article.screenshotKey ? <a href={`/api/files/${d.article.screenshotKey}`} target="_blank" rel="noreferrer" className="underline underline-offset-2">全画面を見る</a> : null}
+            </span>
+          }>記事LP</CardTitle>
           <div className="flex flex-col gap-4">
             <ArticleEmbed
               url={d.article.finalLpUrl ?? d.article.url}
@@ -169,15 +175,12 @@ export default async function CombinationPage({ params, searchParams }: PageProp
                   {can(user.role, "register") ? <ArticleAnalyzeButton articleId={d.article.id} hasBlocks={d.article.blocks.length > 0} /> : null}
                 </div>
               </Fold>
-              <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-                <a href={d.article.url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2 font-bold">記事LPを開く ↗</a>
-                {d.article.finalLpUrl ? <a href={d.article.finalLpUrl} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2 font-bold">最終LPを開く ↗</a> : null}
-              </div>
             </div>
           </div>
         </Card>
       </div>
 
+      <div className="grid gap-5 xl:grid-cols-2 items-start">
       <Card className="p-5">
         <CardTitle>勝因メモ</CardTitle>
         <div className="flex flex-col gap-3">
@@ -194,7 +197,6 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         </div>
       </Card>
 
-      <div className="grid gap-5 xl:grid-cols-2">
         <Card className="p-5">
           <CardTitle>連携情報</CardTitle>
           {d.sb ? (

@@ -4,9 +4,9 @@ import { int, pct, yen } from "@/lib/format";
 import { JudgeBadge, MarketJudgeBadge, MediaBadge, SourceBadge } from "./ui";
 import { DriveThumb } from "./drive-embed";
 
-function Thumb({ src, label, dashed, driveUrl, fitWidth, badge }: { src: string | null; label: string; dashed?: boolean; driveUrl?: string | null; fitWidth?: boolean; badge?: string }) {
+function Thumb({ src, label, dashed, driveUrl, fitWidth }: { src: string | null; label: string; dashed?: boolean; driveUrl?: string | null; fitWidth?: boolean }) {
   return (
-    <div className={`relative flex-1 min-w-0 overflow-hidden ${fitWidth ? (src ? "max-h-[260px]" : "h-[260px]") : "h-[193px]"} ${dashed ? "bg-thumb-2 border border-dashed border-line-2" : "bg-thumb"}`}>
+    <div className={`relative w-full overflow-hidden ${fitWidth ? (src ? "max-h-[260px]" : "h-[260px]") : "h-[193px]"} ${dashed ? "bg-thumb-2 border border-dashed border-line-2" : "bg-thumb"}`}>
       {src && fitWidth ? (
         // Fit the capture to the card width and keep the top, so more of the page below the first view shows.
         // eslint-disable-next-line @next/next/no-img-element -- private R2 files served via authenticated route
@@ -17,7 +17,6 @@ function Thumb({ src, label, dashed, driveUrl, fitWidth, badge }: { src: string 
       ) : driveUrl ? (
         <DriveThumb url={driveUrl} className="absolute inset-0 w-full h-full object-cover" />
       ) : null}
-      {badge ? <span className="absolute right-2 top-2 text-xs font-bold text-white bg-ink px-1.5 py-0.5">{badge}</span> : null}
       <span className="absolute left-2.5 bottom-2.5 text-xs font-bold text-ink-2 bg-white/70 px-1">{label}</span>
     </div>
   );
@@ -38,8 +37,13 @@ export function GalleryCard({ row }: { row: CardRow }) {
   return (
     <Link href={`/combinations/${row.id}`} className="bg-white border border-line p-4 flex flex-col gap-3.5 hover:border-ink transition-colors">
       <div className="flex gap-2 items-start">
-        <Thumb src={row.thumbnailKey ? `/api/files/${row.thumbnailKey}` : null} driveUrl={row.sourceUrl} label={kindLabel} badge={row.extraVideos > 0 ? `+${row.extraVideos}動画` : undefined} />
-        <Thumb src={row.screenshotKey ? `/api/files/${row.screenshotKey}` : row.fvKey ? `/api/files/${row.fvKey}` : row.lpImage} label="記事LP" dashed fitWidth />
+        <div className="flex-1 min-w-0 flex flex-col gap-1.5 items-start">
+          <Thumb src={row.thumbnailKey ? `/api/files/${row.thumbnailKey}` : null} driveUrl={row.sourceUrl} label={kindLabel} />
+          {row.extraVideos > 0 ? <span className="text-xs font-bold px-1.5 py-0.5 bg-ink text-white">+{row.extraVideos}動画</span> : null}
+        </div>
+        <div className="flex-1 min-w-0">
+          <Thumb src={row.screenshotKey ? `/api/files/${row.screenshotKey}` : row.fvKey ? `/api/files/${row.fvKey}` : row.lpImage} label="記事LP" dashed fitWidth />
+        </div>
       </div>
       <div className="flex flex-wrap gap-1.5">
         <SourceBadge origin={row.origin} long />

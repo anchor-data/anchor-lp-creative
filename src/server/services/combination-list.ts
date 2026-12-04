@@ -62,6 +62,8 @@ export interface CardRow {
   media: string;
   kind: "video" | "banner";
   durationSec: number | null;
+  /** 1位のほかに紐付いた動画の本数（0〜2）。 */
+  extraVideos: number;
   productName: string;
   articleTitle: string | null;
   judge: "hit" | "fair" | "miss" | "pending" | null;
@@ -109,7 +111,7 @@ mkt AS (
 ),
 base AS (
   SELECT c.*, p.name AS product_name, p.category_id, cat.parent_id AS parent_category_id,
-         cr.kind, cr.duration_sec, cr.thumbnail_r2_key, cr.source_url, a.title AS article_title, a.fv_r2_key, a.screenshot_r2_key, a.preview_json, cr.analysis_status AS cr_analysis_status, a.analysis_status AS a_analysis_status, cr.updated_at AS cr_updated_at, a.updated_at AS a_updated_at,
+         cr.kind, cr.duration_sec, (SELECT COUNT(*) FROM combination_videos cv WHERE cv.combination_id = c.id) AS extra_videos, cr.thumbnail_r2_key, cr.source_url, a.title AS article_title, a.fv_r2_key, a.screenshot_r2_key, a.preview_json, cr.analysis_status AS cr_analysis_status, a.analysis_status AS a_analysis_status, cr.updated_at AS cr_updated_at, a.updated_at AS a_updated_at,
          COALESCE(c.judge_manual, c.judge_auto, CASE WHEN c.origin = 'market' THEN 'hit' END) AS final_judge,
          COALESCE(sbt.spend, mmt.spend) AS t_spend, COALESCE(sbt.cv, mmt.cv) AS t_cv,
          COALESCE(sbt.mcv, mmt.mcv) AS t_mcv, COALESCE(sbt.pv, mmt.pv) AS t_pv,
@@ -273,6 +275,7 @@ function toCard(r: Record<string, unknown>): CardRow {
     media: String(r.media),
     kind: r.kind as CardRow["kind"],
     durationSec: num(r.duration_sec),
+    extraVideos: Number(r.extra_videos ?? 0),
     productName: String(r.product_name),
     articleTitle: strOrNull(r.article_title),
     judge: (r.origin === "market" ? null : strOrNull(r.final_judge)) as CardRow["judge"],

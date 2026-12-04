@@ -49,7 +49,7 @@ export interface BuiltVideo {
 }
 
 /** Creative rows for one added video (F-12: the same file hash reuses the existing creative). */
-export async function buildExtraVideo(user: CurrentUser, productId: string, v: ExtraVideoInput, now: string): Promise<BuiltVideo> {
+export async function buildExtraVideo(user: CurrentUser, productId: string, v: ExtraVideoInput, now: string, analyze = false): Promise<BuiltVideo> {
   const client = getRawClient();
   if (v.fileSha256) {
     const dup = (await client.execute({ sql: "SELECT id FROM creatives WHERE file_sha256 = ? AND deleted_at IS NULL", args: [v.fileSha256] })).rows[0];
@@ -61,9 +61,9 @@ export async function buildExtraVideo(user: CurrentUser, productId: string, v: E
     reused: false,
     statements: [
       {
-        sql: `INSERT INTO creatives (id, product_id, kind, r2_key, source_url, file_sha256, thumbnail_r2_key, duration_sec, width, height, main_copy, created_by, created_at, updated_at)
-              VALUES (?, ?, 'video', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        args: [creativeId, productId, v.r2Key ?? null, v.sourceUrl || null, v.fileSha256 ?? null, v.thumbnailKey ?? null, v.durationSec ?? null, v.width ?? null, v.height ?? null, v.mainCopy ?? null, user.id, now, now],
+        sql: `INSERT INTO creatives (id, product_id, kind, r2_key, source_url, file_sha256, thumbnail_r2_key, duration_sec, width, height, main_copy, analysis_status, created_by, created_at, updated_at)
+              VALUES (?, ?, 'video', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [creativeId, productId, v.r2Key ?? null, v.sourceUrl || null, v.fileSha256 ?? null, v.thumbnailKey ?? null, v.durationSec ?? null, v.width ?? null, v.height ?? null, v.mainCopy ?? null, analyze ? "analyzing" : null, user.id, now, now],
       },
       {
         sql: "INSERT INTO audit_logs (id, at, user_id, action, target_type, target_id, after_json) VALUES (?, ?, ?, 'create', 'creative', ?, ?)",
@@ -96,7 +96,7 @@ async function loadEditable(user: CurrentUser, combinationId: string): Promise<O
 }
 
 /** 詳細画面から2位・3位の動画を追加する。 */
-export async function addExtraVideo(user: CurrentUser, combinationId: string, input: ExtraVideoInput): Promise<{ creativeId: string; rank: 2 | 3 }> {
+export async function addExtraVideo(user: CurrentUser, combinationId: string, input: ExtraVideoInput): Promise<{ creativeId: string; rank: 2 | 3; reused: boolean }> {
   const own = await loadEditable(user, combinationId);
   const rank = nextFreeRank(own.taken);
   if (!rank) throw new ApiError("UNPROCESSABLE", `動画は1位を含めて${MAX_EXTRA_VIDEOS + 1}本までです`);
@@ -115,7 +115,7 @@ export async function addExtraVideo(user: CurrentUser, combinationId: string, in
     "write",
   );
   await refreshSearchIndex([combinationId]).catch(() => undefined);
-  return { creativeId: built.creativeId, rank };
+  return { creativeId: built.creativeId, rank, reused: built.reused };
 }
 
 /** 2位・3位の動画を外す（クリエイティブ自体は残す）。 */

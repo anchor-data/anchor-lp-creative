@@ -1,6 +1,6 @@
 "use client";
 // 1位のほかに紐付ける動画（2位・3位）。登録ウィザードの「クリエイティブ」と、詳細画面の「動画を追加」で共有する。
-import { useRef, useState } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import { Button, Field, Input } from "@/components/ui";
 import { errorMessage } from "@/components/client";
 import { useToast } from "@/components/toast";
@@ -14,11 +14,12 @@ interface VideoSlotProps {
   error?: string;
 }
 
-/** 動画1本分の入力（ファイルかURL、メインコピー）。 */
+/** 動画1本分の入力（ファイルのドラッグ／選択、またはURLだけ）。 */
 export function VideoSlot({ value, onChange, error }: VideoSlotProps) {
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -40,21 +41,23 @@ export function VideoSlot({ value, onChange, error }: VideoSlotProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className={`border border-dashed px-4 py-4 text-sm flex flex-wrap items-center gap-x-3 gap-y-2 ${error && !value.r2Key ? "border-red" : "border-line-2"}`}>
+      <div
+        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e: DragEvent<HTMLDivElement>) => { e.preventDefault(); setDragging(false); void onFile(e.dataTransfer.files?.[0]); }}
+        className={`border border-dashed px-4 py-4 text-sm flex flex-wrap items-center gap-x-3 gap-y-2 ${dragging ? "border-orange bg-orange-tint" : error && !value.r2Key ? "border-red" : "border-line-2"}`}
+      >
         {value.thumbnailKey ? (
           // eslint-disable-next-line @next/next/no-img-element -- private R2 file
           <img src={`/api/files/${value.thumbnailKey}`} alt="" className="w-20 h-12 object-cover bg-ink-3" />
         ) : null}
-        <span className="min-w-0 truncate">{uploading ? "アップロードしています…" : value.fileName || "ファイルは未選択です"}</span>
+        <span className="min-w-0 truncate">{uploading ? "アップロードしています…" : value.fileName || "ファイルをここにドラッグ または"}</span>
         <Button size="sm" disabled={uploading} onClick={() => inputRef.current?.click()}>ファイルを選ぶ</Button>
         {value.r2Key ? <Button size="sm" variant="ghost" className="underline" onClick={() => onChange({ r2Key: "", fileSha256: "", fileName: "", thumbnailKey: "", durationSec: "", width: "", height: "" })}>外す</Button> : null}
         <input ref={inputRef} type="file" accept="video/mp4,video/quicktime" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0])} />
       </div>
       <Field label="または 動画のURL" error={error}>
         <Input value={value.sourceUrl} onChange={(e) => onChange({ sourceUrl: e.target.value })} placeholder="https://" invalid={Boolean(error)} />
-      </Field>
-      <Field label="メインコピー">
-        <Input value={value.mainCopy} maxLength={2000} onChange={(e) => onChange({ mainCopy: e.target.value })} />
       </Field>
     </div>
   );
@@ -67,7 +70,7 @@ export function ExtraVideosEditor({ state, update, errors }: StepProps) {
   return (
     <div className="flex flex-col gap-3">
       <SectionLabel>この記事LPの動画（上位{MAX_EXTRA_VIDEOS + 1}本まで）</SectionLabel>
-      <p className="text-xs text-ink-3">上で入れた動画が1位です。2位・3位の動画も紐付けると、詳細画面で3本を見比べられます。</p>
+      <p className="text-xs text-ink-3">上で入れた動画が1位です。2位・3位はファイルかURLだけ入れてください。解析は登録後にAIが行います。</p>
       {rows.map((v, i) => (
         <div key={i} className="border border-line p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">

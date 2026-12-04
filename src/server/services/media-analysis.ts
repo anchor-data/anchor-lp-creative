@@ -57,9 +57,10 @@ export async function saveCreativeAnalysis(user: CurrentUser, creativeId: string
       sql: `UPDATE creatives SET analysis_json = ?,
               script_json = CASE WHEN ? THEN ? ELSE script_json END, analysis_status = NULL,
               duration_sec = COALESCE(duration_sec, ?), width = COALESCE(width, ?), height = COALESCE(height, ?),
-              thumbnail_r2_key = COALESCE(thumbnail_r2_key, ?), updated_at = ?
+              thumbnail_r2_key = COALESCE(thumbnail_r2_key, ?),
+              main_copy = COALESCE(NULLIF(main_copy, ''), NULLIF(?, '')), updated_at = ?
             WHERE id = ?`,
-      args: [JSON.stringify(a), input.applyScript ? 1 : 0, JSON.stringify(script), a.durationSec, input.width ?? null, input.height ?? null, input.thumbnailKey ?? null, now, creativeId],
+      args: [JSON.stringify(a), input.applyScript ? 1 : 0, JSON.stringify(script), a.durationSec, input.width ?? null, input.height ?? null, input.thumbnailKey ?? null, a.hook.text, now, creativeId],
     },
     audit(user, "creative", creativeId, { analysis: { analyzedAt: a.analyzedAt, scenes: a.scenes.length, transcriptSource: a.transcriptSource }, applyScript: input.applyScript }, now),
   ], "write");

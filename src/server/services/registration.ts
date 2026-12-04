@@ -30,6 +30,8 @@ export interface RegistrationResult {
   combinationId: string;
   /** Newly created records whose AI analysis the browser must now run (null = nothing to analyze). */
   analysis: { creativeId: string | null; articleId: string | null };
+  /** 新しく作った2位・3位の動画（extraVideos の何番目か）。ブラウザがAI解析を回す。 */
+  extraAnalysis: { index: number; creativeId: string }[];
 }
 
 export async function register(user: CurrentUser, input: RegistrationInput): Promise<RegistrationResult> {
@@ -134,10 +136,12 @@ export async function register(user: CurrentUser, input: RegistrationInput): Pro
   // 4b. 2位・3位の動画（同じファイルは既存のクリエイティブを使う。1位と重複する動画は無視）
   const linked = new Set<string>([creativeId]);
   let rank: 2 | 3 = 2;
-  for (const v of input.extraVideos) {
-    const built = await buildExtraVideo(user, productId, v, now);
+  const extraAnalysis: RegistrationResult["extraAnalysis"] = [];
+  for (const [index, v] of input.extraVideos.entries()) {
+    const built = await buildExtraVideo(user, productId, v, now, true);
     if (linked.has(built.creativeId)) continue;
     linked.add(built.creativeId);
+    if (!built.reused) extraAnalysis.push({ index, creativeId: built.creativeId });
     statements.push(...built.statements, linkStatement(combinationId, built.creativeId, rank, user.id, now));
     rank = 3;
   }
@@ -173,7 +177,7 @@ export async function register(user: CurrentUser, input: RegistrationInput): Pro
   // Judge and index right away; failures are picked up by J-07 / J-09.
   await recomputeJudgments({ ids: [combinationId], userId: user.id }).catch(logWarn("judge after register"));
   await refreshSearchIndex([combinationId]).catch(logWarn("index after register"));
-  return { combinationId, analysis: { creativeId: analyzeCreative ? creativeId : null, articleId: analyzeArticle ? articleId : null } };
+  return { combinationId, analysis: { creativeId: analyzeCreative ? creativeId : null, articleId: analyzeArticle ? articleId : null }, extraAnalysis };
 }
 
 function logWarn(msg: string) {

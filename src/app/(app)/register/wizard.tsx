@@ -138,7 +138,7 @@ export function RegisterWizard({ categories, tagTypes, tags, candidateId, draftI
     setSubmitting(true);
     setServerErrors({});
     try {
-      const res = await api<{ combinationId: string; analysis: { creativeId: string | null; articleId: string | null } }>("/api/registrations", { method: "POST", json: toPayload(state, draftId) });
+      const res = await api<{ combinationId: string; analysis: { creativeId: string | null; articleId: string | null }; extraAnalysis: { index: number; creativeId: string }[] }>("/api/registrations", { method: "POST", json: toPayload(state, draftId) });
       // AI analysis starts only now, after the final 登録する (it keeps running while the user browses).
       if (res.analysis.creativeId || res.analysis.articleId) {
         const c = state.creative;
@@ -148,6 +148,15 @@ export function RegisterWizard({ categories, tagTypes, tags, candidateId, draftI
             ? { id: res.analysis.creativeId, r2Key: c.r2Key || null, url: c.r2Key ? null : c.sourceUrl.trim() || null, mainCopy: c.mainCopy || null, productName: state.product.name || state.product.label || null, applyScript: c.script.length === 0 }
             : null,
           articleId: res.analysis.articleId,
+        });
+      }
+      for (const x of res.extraAnalysis) {
+        const v = state.extraVideos[x.index];
+        if (!v) continue;
+        analysisRunner.enqueue({
+          label: `${state.article.title || state.product.name || state.product.label || "登録した事例"}（${x.index + 2}位の動画）`,
+          creative: { id: x.creativeId, r2Key: v.r2Key || null, url: v.r2Key ? null : v.sourceUrl.trim() || null, mainCopy: null, productName: state.product.name || state.product.label || null, applyScript: true },
+          articleId: null,
         });
       }
       router.push(`/combinations/${res.combinationId}?registered=1`);

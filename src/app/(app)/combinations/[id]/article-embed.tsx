@@ -20,11 +20,11 @@ function embeddable(url: string): boolean {
 /** 記事LPのプレビューURLを埋め込み、スクロールして中ほどまで見られるようにする。 */
 export function ArticleEmbed({ url, preview, screenshotKey }: ArticleEmbedProps) {
   return (
-    <div className="relative w-full sm:w-[320px] h-[480px] shrink-0 border border-line bg-thumb-2">
+    <div className="relative w-full h-[480px] border border-line bg-thumb-2">
       {embeddable(url) ? (
         <iframe src={url} title="記事LPのプレビュー" loading="lazy" sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full bg-white" />
       ) : (
-        <LpPreviewImage preview={preview} screenshotKey={screenshotKey} className="h-full" emptyLabel="プレビューなし（プレビューURLを登録すると埋め込めます）" />
+        <LpPreviewImage preview={preview} screenshotKey={screenshotKey} className="h-full max-w-[480px] mx-auto" emptyLabel="プレビューなし（プレビューURLを登録すると埋め込めます）" />
       )}
     </div>
   );

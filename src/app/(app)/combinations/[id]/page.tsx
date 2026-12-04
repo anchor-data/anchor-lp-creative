@@ -114,7 +114,7 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         </div>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-2 items-start">
+      <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-5">
           <Card className="p-5">
             <VideoBlock rank={1} meta={kindLabel.replace(/^動画 ?/, "")} creative={d.creative} productName={d.product.name} canAnalyze={can(user.role, "register")} />
@@ -145,13 +145,13 @@ export default async function CombinationPage({ params, searchParams }: PageProp
 
         <Card className="p-5">
           <CardTitle aside={d.article.screenshotKey ? <a href={`/api/files/${d.article.screenshotKey}`} target="_blank" rel="noreferrer" className="text-sm underline">全画面を見る</a> : null}>記事LP</CardTitle>
-          <div className="flex flex-col sm:flex-row gap-4">
+          <div className="flex flex-col gap-4">
             <ArticleEmbed
               url={d.article.finalLpUrl ?? d.article.url}
               preview={d.article.preview}
               screenshotKey={d.article.fvKey ?? d.article.screenshotKey}
             />
-            <div className="flex-1 min-w-0 flex flex-col gap-3">
+            <div className="min-w-0 flex flex-col gap-3">
               <LpOgpCard preview={d.article.preview} url={d.article.url} fallbackTitle={d.article.title} />
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">

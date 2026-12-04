@@ -22,8 +22,7 @@ export interface MediaSource {
 
 export function CreativeMedia({ creative }: { creative: MediaSource }) {
   const src = creative.r2Key ? `/api/files/${creative.r2Key}` : null;
-  const landscape = Boolean(creative.width && creative.height && creative.width > creative.height);
-  const box = `relative w-full shrink-0 bg-ink-3 overflow-hidden flex items-center justify-center ${landscape ? "sm:w-[320px] aspect-video self-start" : "sm:w-[200px] h-[356px]"}`;
+  const box = "relative w-full h-[320px] sm:h-[420px] bg-ink-3 overflow-hidden flex items-center justify-center";
   if (!src && driveFileId(creative.sourceUrl)) {
     return (
       <div className={`${box} flex-col`}>
@@ -106,9 +105,9 @@ export function VideoBlock({ rank, meta, creative, productName, canAnalyze, spen
         <p className="text-sm font-bold">{isVideo ? `動画 ${rank}位` : "クリエイティブ"}　{meta}</p>
         {action}
       </div>
-      <div className="flex flex-col sm:flex-row gap-4">
+      <div className="flex flex-col gap-4">
         <CreativeMedia creative={creative} />
-        <div className="flex-1 min-w-0 flex flex-col gap-3">
+        <div className="min-w-0 flex flex-col gap-3">
           {isVideo ? (
             <p className="text-sm">
               <span className="text-xs font-bold text-ink-3 mr-2">配信金額</span>

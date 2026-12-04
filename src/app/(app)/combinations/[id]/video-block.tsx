@@ -92,11 +92,13 @@ interface VideoBlockProps {
   creative: MediaSource & { id: string; mainCopy: string | null; script: ScriptScene[]; analysis: VideoAnalysis | null };
   productName: string;
   canAnalyze: boolean;
+  /** この動画の配信金額（円）。取得できていなければ null（「— 円」と表示）。 */
+  spend?: number | null;
   /** 右上の操作（「外す」など）。 */
   action?: ReactNode;
 }
 
-export function VideoBlock({ rank, meta, creative, productName, canAnalyze, action }: VideoBlockProps) {
+export function VideoBlock({ rank, meta, creative, productName, canAnalyze, spend = null, action }: VideoBlockProps) {
   const isVideo = creative.kind === "video";
   return (
     <div>
@@ -107,6 +109,12 @@ export function VideoBlock({ rank, meta, creative, productName, canAnalyze, acti
       <div className="flex flex-col sm:flex-row gap-4">
         <CreativeMedia creative={creative} />
         <div className="flex-1 min-w-0 flex flex-col gap-3">
+          {isVideo ? (
+            <p className="text-sm">
+              <span className="text-xs font-bold text-ink-3 mr-2">配信金額</span>
+              <b>{spend === null ? "—" : spend.toLocaleString("ja-JP")}</b> 円
+            </p>
+          ) : null}
           {creative.mainCopy ? (
             <div>
               <p className="text-xs font-bold text-ink-3 mb-1">メインコピー</p>

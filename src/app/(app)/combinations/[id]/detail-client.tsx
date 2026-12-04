@@ -62,8 +62,8 @@ function EditModal({ onClose, children }: { onClose: () => void; children: React
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 px-4 py-10" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="事例を編集" className="shadow-lg max-w-full">{children}</div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4 py-10" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label="事例を編集" className="shadow-lg max-w-full h-[min(760px,calc(100vh-5rem))] flex">{children}</div>
     </div>
   );
 }

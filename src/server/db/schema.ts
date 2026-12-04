@@ -179,6 +179,19 @@ export const combinations = sqliteTable("combinations", {
   deletedAt: text("deleted_at"),
 });
 
+/** 2位・3位の動画（1位は combinations.creative_id）。migrations/0009 */
+export const combinationVideos = sqliteTable(
+  "combination_videos",
+  {
+    combinationId: text("combination_id").notNull(),
+    creativeId: text("creative_id").notNull(),
+    rank: integer("rank").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.combinationId, t.creativeId] })],
+);
+
 export const memos = sqliteTable("memos", {
   id: text("id").primaryKey(),
   combinationId: text("combination_id").notNull(),

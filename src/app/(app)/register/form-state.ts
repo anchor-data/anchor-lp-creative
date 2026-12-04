@@ -1,4 +1,5 @@
 // Wizard form state (all strings while editing) and conversion to the API payload.
+import { extraVideosSchema } from "@/lib/domain/combination-videos";
 import { STEP_SCHEMAS, type RegistrationInput, type StepKey } from "@/lib/domain/registration";
 import type { LpPreview } from "@/lib/domain/lp-preview";
 import type { VideoAnalysis } from "@/lib/domain/video-analysis";
@@ -27,6 +28,23 @@ export interface ExistingProductInfo {
 }
 
 export type ManualJudge = "" | "hit" | "fair" | "miss";
+
+/** 1位のほかに紐付ける動画（2位・3位）。登録時に1本ずつクリエイティブになる。 */
+export interface ExtraVideoRow {
+  r2Key: string;
+  fileName: string;
+  fileSha256: string;
+  thumbnailKey: string;
+  sourceUrl: string;
+  durationSec: string;
+  width: string;
+  height: string;
+  mainCopy: string;
+}
+
+export function emptyExtraVideo(): ExtraVideoRow {
+  return { r2Key: "", fileName: "", fileSha256: "", thumbnailKey: "", sourceUrl: "", durationSec: "", width: "", height: "", mainCopy: "" };
+}
 
 export interface FormState {
   sbCandidateId: string | null;
@@ -62,6 +80,7 @@ export interface FormState {
     sbCreativeId: string;
     analysis: VideoAnalysis | null;
   };
+  extraVideos: ExtraVideoRow[];
   article: {
     source: "sb" | "url";
     existingId: string;
@@ -97,6 +116,7 @@ export function emptyState(): FormState {
     sbCandidateId: null,
     product: { mode: "existing", id: "", label: "", categoryIdOfExisting: "", existingInfo: null, name: "", clientName: "", categoryId: "", targetGender: "", targetAge: "", targetPain: "", priceRange: "", offer: "", usp: "" },
     creative: { existingId: "", kind: "video", r2Key: "", fileName: "", fileSha256: "", thumbnailKey: "", sourceUrl: "", durationSec: "", width: "", height: "", mainCopy: "", script: [], sbCreativeId: "", analysis: null },
+    extraVideos: [],
     article: { source: "url", existingId: "", url: "", finalLpUrl: "", title: "", bodyText: "", blocks: [], screenshotKey: "", sbPageId: "", sbPageName: "", sbVersionId: "", sbVersionName: "", preview: null },
     combination: {
       media: "", startDate: "", endDate: "", metricsSource: "manual", sbCreativeId: "",
@@ -116,6 +136,7 @@ export function restoreState(saved: Partial<FormState> | null | undefined): Form
     sbCandidateId: saved.sbCandidateId ?? null,
     product: { ...base.product, ...(saved.product ?? {}) },
     creative: { ...base.creative, ...(saved.creative ?? {}) },
+    extraVideos: (saved.extraVideos ?? []).map((v) => ({ ...emptyExtraVideo(), ...v })),
     article: { ...base.article, ...(saved.article ?? {}), source: saved.article?.source ?? (saved.article?.sbVersionId ? "sb" : "url") },
     combination: { ...combination, metricsSource: combination.metricsSource === "sb" ? "sb" : "manual", manual: { ...base.combination.manual, ...(saved.combination?.manual ?? {}) } },
     tags: { ...base.tags, ...(saved.tags ?? {}) },
@@ -124,6 +145,13 @@ export function restoreState(saved: Partial<FormState> | null | undefined): Form
 
 const opt = (v: string): string | undefined => (v.trim() === "" ? undefined : v.trim());
 const num = (v: string): number | undefined => (v.trim() === "" ? undefined : Number(v.replaceAll(",", "")));
+
+export function extraVideosPayload(s: FormState): unknown {
+  return s.extraVideos.map((v) => ({
+    r2Key: opt(v.r2Key), fileSha256: opt(v.fileSha256), thumbnailKey: opt(v.thumbnailKey), sourceUrl: opt(v.sourceUrl),
+    durationSec: num(v.durationSec), width: num(v.width), height: num(v.height), mainCopy: opt(v.mainCopy),
+  }));
+}
 
 export function stepPayload(s: FormState, step: StepKey): unknown {
   switch (step) {
@@ -171,14 +199,17 @@ export interface StepValidation {
 }
 
 export function validateStep(s: FormState, step: StepKey): StepValidation {
-  const result = STEP_SCHEMAS[step].safeParse(stepPayload(s, step));
-  if (result.success) return { ok: true, errors: {} };
   const errors: Record<string, string> = {};
-  for (const issue of result.error.issues) {
-    const key = issue.path.join(".") || "_";
-    if (!errors[key]) errors[key] = issue.message;
-  }
-  return { ok: false, errors };
+  const collect = (prefix: string, result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }): void => {
+    for (const issue of result.error?.issues ?? []) {
+      const key = [prefix, ...issue.path.map(String)].filter(Boolean).join(".") || "_";
+      if (!errors[key]) errors[key] = issue.message;
+    }
+  };
+  collect("", STEP_SCHEMAS[step].safeParse(stepPayload(s, step)));
+  // 追加の動画（2位・3位）はクリエイティブの手順で入力する。
+  if (step === "creative") collect("extra", extraVideosSchema.safeParse(extraVideosPayload(s)));
+  return { ok: Object.keys(errors).length === 0, errors };
 }
 
 export function toPayload(s: FormState, draftId: string | null): RegistrationInput {
@@ -187,6 +218,7 @@ export function toPayload(s: FormState, draftId: string | null): RegistrationInp
     sbCandidateId: s.sbCandidateId ?? undefined,
     product: stepPayload(s, "product"),
     creative: stepPayload(s, "creative"),
+    extraVideos: extraVideosPayload(s),
     article: stepPayload(s, "article"),
     combination: stepPayload(s, "combination"),
     tags: stepPayload(s, "tags"),

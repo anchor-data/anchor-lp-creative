@@ -7,36 +7,10 @@ import { useToast } from "@/components/toast";
 import type { FormState, ScriptRow } from "../form-state";
 import { DriveEmbed } from "@/components/drive-embed";
 import { driveFileId } from "@/lib/domain/drive";
-import { SectionLabel, Toggle, ToggleGroup, upload, type StepProps } from "./shared";
+import { SectionLabel, Toggle, ToggleGroup, captureVideoFrame, upload, type StepProps } from "./shared";
+import { ExtraVideosEditor } from "./extra-videos";
 
 const ACCEPT = { video: "video/mp4,video/quicktime", banner: "image/jpeg,image/png,image/webp,image/gif" } as const;
-
-function captureVideoFrame(file: File): Promise<{ thumb: Blob | null; duration: number; width: number; height: number }> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const video = document.createElement("video");
-    video.preload = "metadata";
-    video.muted = true;
-    video.src = url;
-    video.onloadedmetadata = () => {
-      video.currentTime = Math.min(1, video.duration / 2);
-    };
-    video.onseeked = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.min(720, video.videoWidth);
-      canvas.height = Math.round((canvas.width / video.videoWidth) * video.videoHeight);
-      canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob((blob) => {
-        URL.revokeObjectURL(url);
-        resolve({ thumb: blob, duration: video.duration, width: video.videoWidth, height: video.videoHeight });
-      }, "image/jpeg", 0.85);
-    };
-    video.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve({ thumb: null, duration: 0, width: 0, height: 0 });
-    };
-  });
-}
 
 function imageSize(file: File): Promise<{ width: number; height: number }> {
   return new Promise((resolve) => {
@@ -226,6 +200,12 @@ export function CreativeStep({ state, update, errors }: StepProps) {
             <p className="text-sm text-ink-4">台本はまだありません。秒数ごとに行を追加してください。</p>
           )}
           <Button size="sm" className="w-fit" onClick={addRow}>＋ 行を追加</Button>
+        </div>
+      ) : null}
+
+      {kind === "video" ? (
+        <div className="border-t border-line-3 pt-5">
+          <ExtraVideosEditor state={state} update={update} errors={errors} />
         </div>
       ) : null}
     </div>

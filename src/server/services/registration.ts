@@ -8,6 +8,7 @@ import type { RegistrationInput } from "@/lib/domain/registration";
 import { recomputeJudgments } from "./judging";
 import { refreshSearchIndex } from "./embeddings";
 import { SB_ALL_CREATIVES } from "@/lib/domain/sb-creative";
+import { buildExtraVideo, linkStatement } from "./combination-videos";
 
 /** Required tag types (訴求軸) must have at least one tag. */
 async function assertRequiredTags(tagIds: readonly string[]): Promise<void> {
@@ -128,6 +129,17 @@ export async function register(user: CurrentUser, input: RegistrationInput): Pro
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`,
       args: [ulid(), combinationId, cb.startDate, cb.endDate || now.slice(0, 10), m.spend, m.imp ?? null, m.click ?? null, m.pv ?? null, m.cv, m.mcv ?? null, m.fsver ?? null, m.oar ?? null, user.id, now],
     });
+  }
+
+  // 4b. 2位・3位の動画（同じファイルは既存のクリエイティブを使う。1位と重複する動画は無視）
+  const linked = new Set<string>([creativeId]);
+  let rank: 2 | 3 = 2;
+  for (const v of input.extraVideos) {
+    const built = await buildExtraVideo(user, productId, v, now);
+    if (linked.has(built.creativeId)) continue;
+    linked.add(built.creativeId);
+    statements.push(...built.statements, linkStatement(combinationId, built.creativeId, rank, user.id, now));
+    rank = 3;
   }
 
   // 5. Tags & memos

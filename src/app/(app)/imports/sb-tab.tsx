@@ -4,7 +4,8 @@ import { SB_CANDIDATES_PAGE_SIZE, candidatePages, listSbCandidates } from "@/ser
 import { JUDGE_LABEL, MEDIA } from "@/lib/domain/constants";
 import { EmptyState } from "@/components/ui";
 import { SB_MAX_PAGES, getRefreshView } from "@/server/sb-refresh";
-import { CandidateRow } from "./sb-candidate-row";
+import { groupByVersion } from "@/lib/domain/sb-candidate-group";
+import { VersionGroupCard } from "./sb-version-group";
 import { SbRefresh } from "./sb-refresh";
 import { SbSearch } from "./sb-search";
 
@@ -42,7 +43,7 @@ export async function SbTab({ filters }: { filters: SbTabFilters }) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="text-sm text-ink-3 max-w-[640px]">「最新にする」でSquad beyondの直近30日に配信金額が多いbeyondページ（上位{SB_MAX_PAGES}件）から配信実績を取り込み、未登録のVersion×媒体を成果の良い順に並べます。それ以外のページは検索して取り込めます。登録すると「自社実績」として蓄積に入り、以後は毎朝自動で数値が更新されます。</p>
+        <p className="text-sm text-ink-3 max-w-[640px]">「最新にする」でSquad beyondの直近30日に配信金額が多いbeyondページ（上位{SB_MAX_PAGES}件）から配信実績を取り込み、未登録の候補を、記事LPのVersionごとにまとめて（媒体ごとに1行）成果の良い順に並べます。それ以外のページは検索して取り込めます。登録すると「自社実績」として蓄積に入り、以後は毎朝自動で数値が更新されます。</p>
         <SbRefresh initial={refresh} maxPages={SB_MAX_PAGES} />
       </div>
       <SbSearch />
@@ -74,7 +75,7 @@ export async function SbTab({ filters }: { filters: SbTabFilters }) {
         </EmptyState>
       ) : (
         <div className="flex flex-col gap-3">
-          {items.map((c) => <CandidateRow key={c.id} c={c} />)}
+          {groupByVersion(items).map((g) => <VersionGroupCard key={g.versionId} items={g.items} />)}
           <div className="flex items-center justify-center gap-4 py-2 text-sm text-ink-3">
             <span>{total}件中 {items.length}件を表示</span>
             {items.length < total ? (

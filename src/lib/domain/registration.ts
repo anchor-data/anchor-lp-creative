@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { lpPreviewSchema } from "./lp-preview";
 import { videoAnalysisSchema } from "./video-analysis";
+import { extraVideosSchema } from "./combination-videos";
 
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "日付の形式が正しくありません");
 const nonNegInt = z.coerce.number().int("整数で入力してください").min(0, "0以上の整数で入力してください");
@@ -108,6 +109,8 @@ export const registrationSchema = z.object({
   sbCandidateId: z.string().optional(),
   product: productStepSchema,
   creative: creativeStepSchema,
+  /** 1位のほかに紐付ける動画（2位・3位）。 */
+  extraVideos: extraVideosSchema,
   article: articleStepSchema,
   combination: combinationStepSchema,
   tags: tagsStepSchema,

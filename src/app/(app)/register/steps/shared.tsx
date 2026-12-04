@@ -92,3 +92,30 @@ export async function upload(purpose: "video" | "banner" | "screenshot", file: F
 }
 
 export const toNumber = (v: string): number | null => (v.trim() === "" ? null : Number(v.replaceAll(",", "")));
+
+export function captureVideoFrame(file: File): Promise<{ thumb: Blob | null; duration: number; width: number; height: number }> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.muted = true;
+    video.src = url;
+    video.onloadedmetadata = () => {
+      video.currentTime = Math.min(1, video.duration / 2);
+    };
+    video.onseeked = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.min(720, video.videoWidth);
+      canvas.height = Math.round((canvas.width / video.videoWidth) * video.videoHeight);
+      canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        URL.revokeObjectURL(url);
+        resolve({ thumb: blob, duration: video.duration, width: video.videoWidth, height: video.videoHeight });
+      }, "image/jpeg", 0.85);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve({ thumb: null, duration: 0, width: 0, height: 0 });
+    };
+  });
+}

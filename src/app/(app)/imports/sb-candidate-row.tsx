@@ -30,16 +30,14 @@ export function CandidateRow({ c }: { c: SbCandidate }) {
   };
 
   return (
-    <div className="bg-white border border-line p-4 flex flex-col lg:flex-row gap-4 lg:items-center">
-      <div className="w-[60px] h-[90px] shrink-0 bg-thumb-2 border border-dashed border-line-2 hidden sm:flex items-end justify-center text-[10px] text-ink-3 pb-1">記事LP</div>
+    <div className="py-3 flex flex-col lg:flex-row gap-3 lg:gap-4 lg:items-center">
       <div className="flex-1 min-w-0">
-        <div className="flex flex-wrap gap-1.5 mb-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 mb-1">
           <JudgeBadge judge={c.judge} />
           <MediaBadge media={c.media} />
         </div>
-        <p className="font-bold">{c.pageName ?? "（beyondページ未同期）"}</p>
-        <p className="text-sm text-ink-3">
-          Version：{c.versionName ?? c.id}　｜　クリエイティブ：{sbCreativeLabel(c.creativeId, c.creativeName, c.parameterCount)}　｜　候補になった日：{date(c.firstSeenAt)}
+        <p className="text-xs text-ink-3">
+          クリエイティブ：{sbCreativeLabel(c.creativeId, c.creativeName, c.parameterCount)}　｜　候補になった日：{date(c.firstSeenAt)}
         </p>
         {c.dismissReason ? <p className="text-xs text-ink-3 mt-1">対象外の理由：{c.dismissReason}</p> : null}
       </div>

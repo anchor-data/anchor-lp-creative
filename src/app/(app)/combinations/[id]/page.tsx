@@ -114,7 +114,7 @@ export default async function CombinationPage({ params, searchParams }: PageProp
         </div>
       )}
 
-      <div className="flex flex-col gap-5">
+      <div className="grid gap-5 xl:grid-cols-2 items-start">
         <div className="flex flex-col gap-5">
           <Card className="p-5">
             <VideoBlock rank={1} meta={kindLabel.replace(/^動画 ?/, "")} creative={d.creative} productName={d.product.name} canAnalyze={can(user.role, "register")} />

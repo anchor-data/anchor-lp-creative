@@ -93,19 +93,14 @@ export function VideoBlock({ rank, meta, creative, productName, canAnalyze, spen
   const isVideo = creative.kind === "video";
   return (
     <div>
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 mb-4">
         <h2 className="text-base font-bold">{isVideo ? `動画 ${rank}位` : "クリエイティブ"}　{meta}</h2>
+        {isVideo ? <h2 className="text-base font-bold">配信金額　{spend === null ? "—" : spend.toLocaleString("ja-JP")} 円</h2> : null}
         {action}
       </div>
       <div className="flex flex-col gap-4">
         <CreativeMedia creative={creative} />
         <div className="min-w-0 flex flex-col gap-3">
-          {isVideo ? (
-            <p className="text-sm">
-              <span className="text-xs font-bold text-ink-3 mr-2">配信金額</span>
-              <b>{spend === null ? "—" : spend.toLocaleString("ja-JP")}</b> 円
-            </p>
-          ) : null}
           {creative.mainCopy ? (
             <div>
               <p className="text-xs font-bold text-ink-3 mb-1">メインコピー</p>

@@ -13,7 +13,6 @@ import { ArticleAnalyzeButton } from "./media-panels";
 import { VideoBlock, aspect } from "./video-block";
 import { Fold } from "./fold";
 import { ArticleEmbed } from "./article-embed";
-import { LpOgpCard } from "@/components/lp-preview";
 import { listExtraVideos } from "@/server/services/combination-videos";
 import { MAX_VIDEOS } from "@/lib/domain/combination-videos";
 import { AddVideoForm, RemoveVideoButton } from "./extra-videos-panel";
@@ -153,7 +152,6 @@ export default async function CombinationPage({ params, searchParams }: PageProp
               screenshotKey={d.article.fvKey ?? d.article.screenshotKey}
             />
             <div className="min-w-0 flex flex-col gap-3">
-              <LpOgpCard preview={d.article.preview} url={d.article.url} fallbackTitle={d.article.title} />
               <Fold title="記事の構成（AIで分解）" hint={d.article.blocks.length > 0 ? `${d.article.blocks.length}ブロック` : "未登録"}>
                 <div className="flex flex-col gap-3">
                   {d.article.blocks.length > 0 ? (
@@ -171,10 +169,10 @@ export default async function CombinationPage({ params, searchParams }: PageProp
                   {can(user.role, "register") ? <ArticleAnalyzeButton articleId={d.article.id} hasBlocks={d.article.blocks.length > 0} /> : null}
                 </div>
               </Fold>
-              <dl className="text-xs flex flex-col gap-1 break-all">
-                <div><dt className="inline text-ink-3">記事LP：</dt><dd className="inline"><a className="underline" href={d.article.url} target="_blank" rel="noreferrer noopener">{d.article.url}</a></dd></div>
-                {d.article.finalLpUrl ? <div><dt className="inline text-ink-3">最終LP：</dt><dd className="inline"><a className="underline" href={d.article.finalLpUrl} target="_blank" rel="noreferrer noopener">{d.article.finalLpUrl}</a></dd></div> : null}
-              </dl>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                <a href={d.article.url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2 font-bold">記事LPを開く ↗</a>
+                {d.article.finalLpUrl ? <a href={d.article.finalLpUrl} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2 font-bold">最終LPを開く ↗</a> : null}
+              </div>
             </div>
           </div>
         </Card>

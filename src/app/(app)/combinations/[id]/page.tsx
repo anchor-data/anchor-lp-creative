@@ -85,6 +85,7 @@ export default async function CombinationPage({ params, searchParams }: PageProp
           </div>
           <WhoWhat d={d} />
           <p className="text-sm text-ink-3">
+            <span className="font-bold text-ink">クライアント：{d.product.clientName}</span>　｜　{d.product.name}　｜　
             {d.category.parentName ? `${d.category.parentName} ＞ ` : ""}
             {d.category.name}　｜　登録：{d.createdBy.name}　｜　{date(d.createdAt)}
           </p>

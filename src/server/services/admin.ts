@@ -233,7 +233,7 @@ export async function patchUser(user: CurrentUser, id: string, patch: z.infer<ty
 
 export async function integrationStatus(): Promise<{
   sb: { configured: boolean; keyExpiresOn: string | null; daysLeft: number | null; usageToday: number; lastHealth: { status: string; at: string; error: string | null } | null };
-  dpro: { configured: boolean; usageToday: number };
+  dpro: { configured: boolean; connectedAt: string | null; usageToday: number };
 }> {
   const client = getRawClient();
   const today = now().slice(0, 10);
@@ -245,6 +245,8 @@ export async function integrationStatus(): Promise<{
   ]);
   const expiresOn = expiry.rows[0] ? (JSON.parse(String(expiry.rows[0].value_json)) as { expiresOn?: string }).expiresOn ?? null : null;
   const { getEnv } = await import("../env");
+  const { dproConnection } = await import("../integrations/dpro-oauth");
+  const dpro = await dproConnection().catch(() => ({ connected: false, connectedAt: null }));
   const env = getEnv();
   return {
     sb: {
@@ -254,7 +256,7 @@ export async function integrationStatus(): Promise<{
       usageToday: Number(sbUsage.rows[0]?.n ?? 0),
       lastHealth: health.rows[0] ? { status: String(health.rows[0].status), at: String(health.rows[0].started_at), error: health.rows[0].error ? String(health.rows[0].error) : null } : null,
     },
-    dpro: { configured: false, usageToday: Number(dproUsage.rows[0]?.n ?? 0) },
+    dpro: { configured: dpro.connected, connectedAt: dpro.connectedAt, usageToday: Number(dproUsage.rows[0]?.n ?? 0) },
   };
 }
 

@@ -8,17 +8,18 @@ import { ApiError, forbidden, notFound } from "../http";
 import type { CurrentUser } from "../auth";
 import { claude, extractJson, material, MATERIAL_RULE } from "./ai";
 import { logAiUsage } from "./ai-usage";
-import { latestPlaybooks, type PlaybookRef } from "./recommendations";
 import { loadNgDictionary } from "./combination-detail";
 import { checkExpressions } from "@/lib/domain/expressions";
 import { bigramSimilarity } from "@/lib/domain/text-sim";
+import { buildAvoidList, buildInsightTable, checkRetryFeedback, parseAxisPlans, type AxisPlan } from "@/lib/domain/gen-context";
 import { ARTICLE_BLOCK_TYPES, mediaLabel } from "@/lib/domain/constants";
 import { planSchema, PART_LABEL, type GenOptions, type Plan, type ProductInput, type RegenerateTarget } from "@/lib/domain/plan";
 
-export const PROMPT_VERSION = "gen-v1";
+export const PROMPT_VERSION = "gen-v2";
 const SIMILARITY_WARN = 0.9; // spec 9-3 step 4 【仮】
 const RATE_PER_MIN = 5;
 const RATE_PER_DAY = 100;
+const AVOID_LIMIT = 3;
 
 export type GenEvent =
   | { event: "meta"; data: { generationId: string; axes: string[] } }
@@ -94,11 +95,28 @@ async function loadRefs(ids: readonly string[]): Promise<RefCase[]> {
   }));
 }
 
+/** 同じ業種（なければ親カテゴリ）の自社の外れ事例。「避ける例」として生成に渡す。 */
+async function loadAvoidRefs(categoryId: string): Promise<RefCase[]> {
+  const client = getRawClient();
+  const parent = (await client.execute({ sql: "SELECT parent_id FROM categories WHERE id = ?", args: [categoryId] })).rows[0]?.parent_id;
+  const scope = [categoryId, ...(parent ? [String(parent)] : [])];
+  const res = await client.execute({
+    sql: `SELECT c.id FROM combinations c JOIN products p ON p.id = c.product_id JOIN categories cat ON cat.id = p.category_id
+          WHERE c.deleted_at IS NULL AND c.origin = 'own' AND COALESCE(c.judge_manual, c.judge_auto) = 'miss'
+            AND (p.category_id IN (${scope.map(() => "?").join(",")}) OR cat.parent_id IN (${scope.map(() => "?").join(",")}))
+          ORDER BY CASE WHEN p.category_id = ? THEN 0 ELSE 1 END, c.id DESC LIMIT ?`,
+    args: [...scope, ...scope, categoryId, AVOID_LIMIT],
+  });
+  return loadRefs(res.rows.map((r) => String(r.id)));
+}
+
 function systemPrompt(): string {
   const blockTypes = ARTICLE_BLOCK_TYPES.map((b) => `${b.code}=${b.label}`).join(", ");
   return [
     "あなたは広告クリエイティブ（バナー・動画）と記事LPをセットで企画する制作ディレクターです。",
     "- クリエイティブの訴求と記事LPのファーストビューを必ず一致させてください。",
+    "- 参照事例の「勝因メモ」「記事の構成」「フック」から、なぜ当たったか（型）を読み取り、この商材のターゲット・強みに置き換えて使ってください。事例の言葉の丸写しは不可です。",
+    "- 「避ける事例」と同じ型・同じ失敗の繰り返しは避けてください。",
     "- 参照事例からは訴求軸・構成・フックの「型」だけを学び、他社商材のコピーや固有の表現をそのまま使わないでください。",
     "- 「使えない表現」に挙げられた表現と、効能を断定する表現（薬機法・景品表示法に触れるもの）は使わないでください。",
     `- 記事の構成ブロックのtypeは次のコードを使います: ${blockTypes}`,
@@ -107,21 +125,17 @@ function systemPrompt(): string {
   ].join("\n");
 }
 
-function contextBlock(p: ProductInput, refs: readonly RefCase[], playbooks: { win: PlaybookRef | null; avoid: PlaybookRef | null }): string {
-  const refText = refs
+function contextBlock(p: ProductInput, refs: readonly RefCase[], avoid: readonly RefCase[]): string {
+  const detail = refs
     .map((r) =>
       [
-        `### 参照事例 id=${r.id}（${r.origin === "own" ? "自社実績" : "市場事例・推定値"}／判定:${r.judge ?? "当たり推定"}／${r.media}${r.cpa ? `／CPA ¥${Math.round(r.cpa)}` : ""}）`,
-        `タグ: ${r.tags}`,
-        material("メインコピー", r.mainCopy, 300),
-        material("台本", r.script, 800),
-        `記事タイトル: ${r.articleTitle}`,
-        `記事の構成: ${r.blocks}`,
-        material("記事本文の要点", r.body, 1500),
-        r.memos ? `勝因メモ: ${r.memos}` : "",
-      ].filter(Boolean).join("\n"),
+        `### 参照事例の詳細 id=${r.id}`,
+        material("台本", r.script, 600),
+        material("記事本文の要点", r.body, 800),
+      ].join("\n"),
     )
     .join("\n\n");
+  const avoidText = buildAvoidList(avoid);
   return [
     "## 商材情報",
     `商材名: ${p.name}`,
@@ -131,36 +145,49 @@ function contextBlock(p: ProductInput, refs: readonly RefCase[], playbooks: { wi
     `使えない表現: ${p.ngWords || "（なし）"}`,
     p.referenceText ? material("参考資料", p.referenceText, 6000) : "",
     "",
-    "## 参照事例",
-    refText || "（なし）",
+    "## 参照事例の要約（当たった型を読み取る材料）",
+    material("参照事例の要約", buildInsightTable(refs), 8000),
     "",
-    "## 知見",
-    playbooks.win ? `### 勝ちパターン集（${playbooks.win.categoryName} 第${playbooks.win.versionNo}版・承認済み）\n${playbooks.win.bodyMd}` : "（勝ちパターン集なし）",
-    playbooks.avoid ? `### 避けるパターン（${playbooks.avoid.categoryName}）\n${playbooks.avoid.bodyMd}` : "",
+    "## 参照事例の詳細",
+    detail || "（なし）",
+    avoidText ? `\n## 避ける事例（自社の外れ事例。同じ型・同じ失敗を繰り返さない）\n${material("避ける事例", avoidText, 3000)}` : "",
   ].join("\n");
 }
 
 function outputShape(o: GenOptions): string {
   const banner = o.kind !== "video" ? `"banner": {"mainCopies": ["…", "…", "…"], "subCopy": "…", "composition": "人物・商品・文字の配置の指示"},` : "";
   const video = o.kind !== "banner" ? `"video": {"durationSec": ${o.durationSec}, "hooks": ["…", "…"], "scenes": [{"from": 0, "to": 3, "visual": "…", "telop": "…", "narration": "…"}]},` : "";
-  return `{"axis": "…", ${banner} ${video} "article": {"title": "…", "firstView": "…", "blocks": [{"type": "pain", "heading": "…", "body": "…"}], "cta": "…"}, "rationale": {"aim": "…", "hypothesis": "…", "inherited": [{"combinationId": "参照事例のid", "element": "引き継いだ要素"}], "playbookItemsUsed": ["…"]}}`;
+  return `{"axis": "…", ${banner} ${video} "article": {"title": "…", "firstView": "…", "blocks": [{"type": "pain", "heading": "…", "body": "…"}], "cta": "…"}, "rationale": {"aim": "…", "hypothesis": "…", "inherited": [{"combinationId": "参照事例のid", "element": "引き継いだ要素"}]}}`;
 }
 
-async function decideAxes(base: string, count: number): Promise<string[]> {
+async function decideAxes(base: string, count: number, refIds: ReadonlySet<string>): Promise<AxisPlan[]> {
   const env = getEnv();
+  const instruction = [
+    `商材情報と参照事例をふまえ、互いに異なる訴求軸を${count}個提案してください。各軸には由来を付けます。`,
+    '- kind="inherit": 参照事例の勝因を、この商材に転用する軸。basedOnに由来の事例idを入れる',
+    '- kind="contrast": 参照事例とは別の型で試す軸。basedOnに対比した事例idを入れる',
+    '- kind="new": 事例に無い新しい仮説。basedOnは空',
+    "inheritを少なくとも1つ含め、軸どうしが似ないようにしてください。",
+    '{"axes": [{"axis": "…", "kind": "inherit", "basedOn": ["事例id"]}]} だけを出力してください。',
+  ].join("\n");
   const msg = await claude().messages.create({
     model: env.CLAUDE_MODEL_MAIN,
     max_tokens: 2000,
     output_config: { effort: "low" },
     system: systemPrompt(),
-    messages: [{ role: "user", content: `${base}\n\n## 指示\n商材情報・参照事例・勝ちパターン集をふまえ、互いに異なる訴求軸を${count}個提案してください。{"axes": ["…"]} だけを出力してください。` }],
+    messages: [{ role: "user", content: `${base}\n\n## 指示\n${instruction}` }],
   });
   logAiUsage("generation-axes", msg);
   if (msg.stop_reason === "refusal") throw new ApiError("UPSTREAM_ERROR", "AIが訴求軸を提案できませんでした。入力内容を見直してください");
-  const parsed = extractJson(msg.content.map((b) => (b.type === "text" ? b.text : "")).join("")) as { axes?: unknown };
-  const axes = Array.isArray(parsed.axes) ? parsed.axes.map(String).filter(Boolean) : [];
+  let parsed: unknown;
+  try {
+    parsed = extractJson(msg.content.map((b) => (b.type === "text" ? b.text : "")).join(""));
+  } catch {
+    throw new ApiError("UPSTREAM_ERROR", "訴求軸の提案を解釈できませんでした");
+  }
+  const axes = parseAxisPlans(parsed, refIds, count);
   if (axes.length === 0) throw new ApiError("UPSTREAM_ERROR", "訴求軸の提案を解釈できませんでした");
-  return axes.slice(0, count);
+  return axes;
 }
 
 interface StreamResult {
@@ -233,6 +260,53 @@ function addChecks(plan: Plan, refs: readonly RefCase[], dict: Awaited<ReturnTyp
   return { ...plan, checks: { expression, similarity } };
 }
 
+interface PlanContext {
+  refs: readonly RefCase[];
+  refIdSet: ReadonlySet<string>;
+  dict: Awaited<ReturnType<typeof loadNgDictionary>>;
+  ngWords: string;
+  options: GenOptions;
+}
+
+interface ProducedPlan {
+  plan: Plan;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+const MAX_ATTEMPTS = 3;
+const FORMAT_FEEDBACK = "前回の出力は形式が正しくありませんでした。指定のJSONの形に厳密に合わせてください。inheritedのcombinationIdは参照事例のidだけを使ってください。";
+
+/**
+ * 1案を作る。形式エラーは作り直し、表現NG・類似コピーは違反箇所を伝えて1回だけ作り直す (gen-v2)。
+ * 作り直しても残った違反は、チェック結果として案に付けたまま返す。
+ */
+async function producePlan(base: string, instruction: string, ctx: PlanContext, onStart: () => void, onDelta: (text: string) => void): Promise<ProducedPlan> {
+  let feedback: string | null = null;
+  let best: ProducedPlan | null = null;
+  let usage = { input: 0, output: 0 };
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    if (attempt > 0) onStart();
+    try {
+      const result: StreamResult = await streamPlan(base, feedback ? `${instruction}\n\n${feedback}` : instruction, onDelta);
+      usage = { input: usage.input + result.inputTokens, output: usage.output + result.outputTokens };
+      const plan = addChecks(validatePlan(result.text, ctx.refIdSet, ctx.options), ctx.refs, ctx.dict, ctx.ngWords);
+      const produced: ProducedPlan = { plan, model: result.model, inputTokens: usage.input, outputTokens: usage.output };
+      const fix = checkRetryFeedback(plan);
+      if (!fix || best) return produced; // 問題なし、または直した後 (残りはチェック結果として人が判断)
+      best = produced;
+      feedback = fix;
+    } catch (err) {
+      if (best) return best; // 直しの作り直しが失敗しても、最初の案は使える
+      if (err instanceof ApiError || err instanceof Anthropic.APIError || attempt === MAX_ATTEMPTS - 1) throw err;
+      feedback = FORMAT_FEEDBACK;
+    }
+  }
+  if (best) return best;
+  throw new ApiError("UPSTREAM_ERROR", "この案の作成に失敗しました");
+}
+
 export interface GenerateRequest {
   product: ProductInput;
   options: GenOptions;
@@ -244,13 +318,14 @@ export interface GenerateRequest {
 export async function generate(user: CurrentUser, req: GenerateRequest, emit: (e: GenEvent) => void): Promise<void> {
   const refs = await loadRefs(req.refIds);
   if (refs.length === 0) throw new ApiError("VALIDATION_ERROR", "参照する事例を1件以上選んでください");
-  const playbooks = await latestPlaybooks(req.product.categoryId);
-  const dict = await loadNgDictionary(req.product.categoryId);
-  const base = contextBlock(req.product, refs, playbooks);
+  const [avoid, dict] = await Promise.all([loadAvoidRefs(req.product.categoryId), loadNgDictionary(req.product.categoryId)]);
+  const base = contextBlock(req.product, refs, avoid);
   const refIdSet = new Set(refs.map((r) => r.id));
+  const ctx: PlanContext = { refs, refIdSet, dict, ngWords: req.product.ngWords, options: req.options };
 
   const generationId = ulid();
-  const axes = await decideAxes(base, req.options.count);
+  const axisPlans = await decideAxes(base, req.options.count, refIdSet);
+  const axes = axisPlans.map((a) => a.axis);
   emit({ event: "meta", data: { generationId, axes } });
 
   let usage = { input: 0, output: 0 };
@@ -258,25 +333,21 @@ export async function generate(user: CurrentUser, req: GenerateRequest, emit: (e
   const kindText = req.options.kind === "both" ? "バナー案と動画案の両方" : req.options.kind === "banner" ? "バナー案のみ（videoは省く）" : "動画案のみ（bannerは省く）";
 
   const plans = await Promise.all(
-    axes.map(async (axis, index): Promise<Plan | null> => {
-      emit({ event: "plan-start", data: { index, axis } });
-      const instruction = `訴求軸「${axis}」で、${kindText}と記事LP案をセットで1案作ってください。動画の尺は${req.options.durationSec}秒${req.options.tone ? `、トンマナは「${req.options.tone}」` : ""}です。次の形のJSONだけを出力してください:\n${outputShape(req.options)}`;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const result = await streamPlan(base, attempt === 0 ? instruction : `${instruction}\n\n前回の出力は形式が正しくありませんでした。指定のJSONの形に厳密に合わせてください。inheritedのcombinationIdは参照事例のidだけを使ってください。`, (text) => emit({ event: "plan-delta", data: { index, text } }));
-          usage = { input: usage.input + result.inputTokens, output: usage.output + result.outputTokens };
-          model = result.model;
-          const plan = addChecks(validatePlan(result.text, refIdSet, req.options), refs, dict, req.product.ngWords);
-          emit({ event: "plan-done", data: { index, plan } });
-          return plan;
-        } catch (err) {
-          if (attempt === 1 || err instanceof ApiError || err instanceof Anthropic.APIError) {
-            emit({ event: "plan-error", data: { index, message: err instanceof ApiError ? err.message : "この案の作成に失敗しました。「もう一度作る」でやり直せます" } });
-            return null;
-          }
-        }
+    axisPlans.map(async ({ axis, kind, basedOn }, index): Promise<Plan | null> => {
+      const start = () => emit({ event: "plan-start", data: { index, axis } });
+      start();
+      const origin = kind === "new" ? "この軸は事例に無い新しい仮説です。" : `この軸は参照事例（${basedOn.join("・")}）の${kind === "inherit" ? "勝因を転用する" : "型と対比させる"}ものです。rationale.inheritedにその事例idと引き継いだ要素を必ず書いてください。`;
+      const instruction = `訴求軸「${axis}」で、${kindText}と記事LP案をセットで1案作ってください。${origin}動画の尺は${req.options.durationSec}秒${req.options.tone ? `、トンマナは「${req.options.tone}」` : ""}です。次の形のJSONだけを出力してください:\n${outputShape(req.options)}`;
+      try {
+        const produced = await producePlan(base, instruction, ctx, start, (text) => emit({ event: "plan-delta", data: { index, text } }));
+        usage = { input: usage.input + produced.inputTokens, output: usage.output + produced.outputTokens };
+        model = produced.model;
+        emit({ event: "plan-done", data: { index, plan: produced.plan } });
+        return produced.plan;
+      } catch (err) {
+        emit({ event: "plan-error", data: { index, message: err instanceof ApiError ? err.message : "この案の作成に失敗しました。「もう一度作る」でやり直せます" } });
+        return null;
       }
-      return null;
     }),
   );
 
@@ -286,12 +357,12 @@ export async function generate(user: CurrentUser, req: GenerateRequest, emit: (e
   const statements: InStatement[] = [
     {
       sql: "INSERT INTO generations (id, product_id, input_json, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
-      args: [generationId, req.product.productId ?? null, JSON.stringify({ product: req.product, options: req.options, axes }), user.id, now],
+      args: [generationId, req.product.productId ?? null, JSON.stringify({ product: req.product, options: req.options, axes, axisPlans }), user.id, now],
     },
     {
       sql: `INSERT INTO generation_versions (id, generation_id, version_no, plans_json, win_playbook_id, avoid_playbook_id, model, prompt_version, input_tokens, output_tokens, created_by, created_at)
             VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [versionId, generationId, JSON.stringify(plans), playbooks.win?.id ?? null, playbooks.avoid?.id ?? null, model, PROMPT_VERSION, usage.input, usage.output, user.id, now],
+      args: [versionId, generationId, JSON.stringify(plans), null, null, model, PROMPT_VERSION, usage.input, usage.output, user.id, now],
     },
     ...req.refIds.filter((id) => refIdSet.has(id)).map((id, rank) => ({
       sql: "INSERT INTO generation_refs (generation_version_id, combination_id, rank, score, picked_by) VALUES (?, ?, ?, NULL, ?)",
@@ -404,9 +475,8 @@ export async function regenerate(user: CurrentUser, id: string, planIndex: numbe
   const prev = await latestVersion(id);
   if (planIndex < 0 || planIndex >= Math.max(prev.plans.length, g.input.axes.length)) throw new ApiError("VALIDATION_ERROR", "案の番号が正しくありません");
   const refs = await loadRefs(g.refs.map((r) => r.combinationId));
-  const playbooks = await latestPlaybooks(g.input.product.categoryId);
-  const dict = await loadNgDictionary(g.input.product.categoryId);
-  const base = contextBlock(g.input.product, refs, playbooks);
+  const [avoid, dict] = await Promise.all([loadAvoidRefs(g.input.product.categoryId), loadNgDictionary(g.input.product.categoryId)]);
+  const base = contextBlock(g.input.product, refs, avoid);
   const current = prev.plans[planIndex];
   const axis = current?.axis ?? g.input.axes[planIndex] ?? "";
 
@@ -420,8 +490,9 @@ export async function regenerate(user: CurrentUser, id: string, planIndex: numbe
 
   emit({ event: "plan-start", data: { index: planIndex, axis } });
   try {
-    const result = await streamPlan(base, instruction, (text) => emit({ event: "plan-delta", data: { index: planIndex, text } }));
-    const plan = addChecks(validatePlan(result.text, new Set(refs.map((r) => r.id)), g.input.options), refs, dict, g.input.product.ngWords);
+    const ctx: PlanContext = { refs, refIdSet: new Set(refs.map((r) => r.id)), dict, ngWords: g.input.product.ngWords, options: g.input.options };
+    const result = await producePlan(base, instruction, ctx, () => emit({ event: "plan-start", data: { index: planIndex, axis } }), (text) => emit({ event: "plan-delta", data: { index: planIndex, text } }));
+    const plan = result.plan;
     const plans = Array.from({ length: Math.max(prev.plans.length, planIndex + 1) }, (_, i) => (i === planIndex ? plan : (prev.plans[i] ?? null)));
     emit({ event: "plan-done", data: { index: planIndex, plan } });
     const saved = await saveVersion(user, id, plans, { model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens });

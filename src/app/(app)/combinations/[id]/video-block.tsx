@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import type { ScriptScene } from "@/server/services/combination-detail";
 import type { VideoAnalysis } from "@/lib/domain/video-analysis";
+import { youtubeIdFromUrl } from "@/lib/domain/dpro-items";
 import { DriveEmbed } from "@/components/drive-embed";
 import { driveFileId } from "@/lib/domain/drive";
 import { CreativeAnalysisPanel } from "./media-panels";
@@ -33,6 +34,15 @@ export function CreativeMedia({ creative }: { creative: MediaSource }) {
       <div className={`${box} flex-col`}>
         <DriveEmbed url={creative.sourceUrl!} className="w-full h-full" />
         <a href={creative.sourceUrl!} target="_blank" rel="noreferrer noopener" className="absolute right-1.5 top-1.5 bg-white/90 text-[11px] px-1.5 py-0.5 underline">ドライブで開く</a>
+      </div>
+    );
+  }
+  const youtube = !src && creative.kind === "video" ? youtubeIdFromUrl(creative.sourceUrl) : null;
+  if (youtube) {
+    return (
+      <div className={box}>
+        <iframe src={`https://www.youtube-nocookie.com/embed/${youtube}?rel=0`} title="YouTubeの動画" allow="encrypted-media; fullscreen" allowFullScreen className="w-full h-full border-0 bg-black" />
+        <a href={creative.sourceUrl!} target="_blank" rel="noreferrer noopener" className="absolute right-1.5 top-1.5 bg-white/90 text-[11px] px-1.5 py-0.5 underline">YouTubeで開く</a>
       </div>
     );
   }

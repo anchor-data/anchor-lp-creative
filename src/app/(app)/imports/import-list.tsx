@@ -7,6 +7,7 @@ import { yen } from "@/lib/format";
 import { Button, Checkbox, Select } from "@/components/ui";
 import { api, errorMessage } from "@/components/client";
 import { useToast } from "@/components/toast";
+import { DproThumbs } from "./dpro-thumbs";
 
 const LP_LABEL = { article: "記事LP", product: "商品LP直行？", unknown: "判定不能" } as const;
 
@@ -33,7 +34,7 @@ export function ImportList({ items, categories }: { items: DproCandidate[]; cate
 
   return (
     <>
-      <div className="flex justify-end -mt-14 mb-2">
+      <div className="flex justify-end mb-2">
         <Button variant="dark" disabled={busy || selected.size === 0} onClick={() => approve([...selected])}>
           選んだものを一括承認（{selected.size}）
         </Button>
@@ -42,10 +43,7 @@ export function ImportList({ items, categories }: { items: DproCandidate[]; cate
         {items.map((c) => (
           <div key={c.id} className="bg-white border border-line p-4 flex flex-col lg:flex-row gap-4 lg:items-center">
             <Checkbox checked={selected.has(c.id)} onChange={(v) => setSelected((s) => { const n = new Set(s); if (v) n.add(c.id); else n.delete(c.id); return n; })} />
-            <div className="flex gap-1.5 shrink-0">
-              <div className="w-[52px] h-[90px] bg-ink-3 flex items-end justify-center text-[10px] text-white pb-1">動画</div>
-              <div className="w-[52px] h-[90px] bg-thumb-2 border border-dashed border-line-2 flex items-end justify-center text-[10px] text-ink-3 pb-1">記事LP</div>
-            </div>
+            <DproThumbs id={c.id} thumbnailUrl={c.thumbnailUrl} lpUrl={c.lpUrl} />
             <div className="flex-1 min-w-0">
               <p className="font-bold">{c.productName ?? "（商材名なし）"} × {c.lpType === "product" ? "商品LP" : `記事「${(c.adText ?? "").replace(/（.*）$/, "").slice(0, 30)}」`}</p>
               <p className="text-xs text-ink-3 mt-1">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSearchArgs, cleanText, mediaFromApp, parseCount, selectCandidates, toIngestItem, type DproCondition, type DproItem } from "./dpro-items";
+import { buildSearchArgs, cleanText, mediaFromApp, parseCount, selectCandidates, toIngestItem, youtubeIdFromThumbnail, youtubeIdFromUrl, type DproCondition, type DproItem } from "./dpro-items";
 
 const cond: DproCondition = { id: "c1", categoryId: "cat1", dproGenre: "28", keywords: ["洗顔", "泡"], media: ["meta"], minEstSpend: 100000, minDays: 7, topN: 2 };
 const item = (over: Partial<DproItem> = {}): DproItem => ({ id: 1, app_name: "Instagram", cost: "73049942", play_count: "36,525", streaming_period: "29日", ...over });
@@ -50,5 +50,21 @@ describe("selectCandidates", () => {
   });
   it("keeps every medium when the condition names none", () => {
     expect(selectCandidates([item({ id: 1 }), item({ id: 2, app_name: "TikTok" })], { ...cond, media: [], topN: 5 })).toHaveLength(2);
+  });
+});
+
+describe("youtube ids", () => {
+  it("reads the id from DPro thumbnail paths", () => {
+    expect(youtubeIdFromThumbnail("https://assets.douga-pro.com/youtube/dC7FF-0HkWI/thumbnail.webp")).toBe("dC7FF-0HkWI");
+    expect(youtubeIdFromThumbnail("https://assets.douga-pro.com/shorts/kC7bmu9_PUM/thumbnail.webp")).toBe("kC7bmu9_PUM");
+    expect(youtubeIdFromThumbnail("https://assets.douga-pro.com/facebook/123456/thumbnail.webp")).toBeNull();
+    expect(youtubeIdFromThumbnail(null)).toBeNull();
+  });
+  it("reads the id from creative source URLs", () => {
+    expect(youtubeIdFromUrl("https://www.youtube.com/watch?v=dC7FF-0HkWI")).toBe("dC7FF-0HkWI");
+    expect(youtubeIdFromUrl("https://www.youtube.com/shorts/kC7bmu9_PUM")).toBe("kC7bmu9_PUM");
+    expect(youtubeIdFromUrl("https://youtu.be/dC7FF-0HkWI")).toBe("dC7FF-0HkWI");
+    expect(youtubeIdFromUrl("https://example.com/watch?v=dC7FF-0HkWI")).toBeNull();
+    expect(youtubeIdFromUrl("https://drive.google.com/file/d/abc/view")).toBeNull();
   });
 });

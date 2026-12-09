@@ -3,6 +3,7 @@ import type { CardRow } from "@/server/services/combination-list";
 import { int, pct, yen } from "@/lib/format";
 import { JudgeBadge, MarketJudgeBadge, MediaBadge, SourceBadge } from "./ui";
 import { DriveThumb } from "./drive-embed";
+import { youtubeIdFromUrl } from "@/lib/domain/dpro-items";
 
 function Thumb({ src, label, dashed, driveUrl, fitWidth }: { src: string | null; label: string; dashed?: boolean; driveUrl?: string | null; fitWidth?: boolean }) {
   return (
@@ -14,6 +15,9 @@ function Thumb({ src, label, dashed, driveUrl, fitWidth }: { src: string | null;
       ) : src ? (
         // eslint-disable-next-line @next/next/no-img-element -- private R2 files served via authenticated route
         <img src={src} alt="" className="absolute inset-0 w-full h-full object-cover object-top" loading="lazy" referrerPolicy="no-referrer" />
+      ) : youtubeIdFromUrl(driveUrl) ? (
+        // eslint-disable-next-line @next/next/no-img-element -- external YouTube poster
+        <img src={`https://img.youtube.com/vi/${youtubeIdFromUrl(driveUrl)}/hqdefault.jpg`} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
       ) : driveUrl ? (
         <DriveThumb url={driveUrl} className="absolute inset-0 w-full h-full object-cover" />
       ) : null}

@@ -4,6 +4,7 @@ import { countOpenCandidates } from "@/server/services/candidates";
 import { PageTitle } from "@/components/ui";
 import { DproTab } from "./dpro-tab";
 import { SbTab } from "./sb-tab";
+import { parseSort } from "./candidate-filters";
 
 type Tab = "sb" | "dpro";
 const TABS: { key: Tab; label: string }[] = [
@@ -19,6 +20,7 @@ export default async function ImportsPage({ searchParams }: PageProps<"/imports"
   const sp = await searchParams;
   const tab: Tab = sp.tab === "dpro" ? "dpro" : "sb";
   const counts = await countOpenCandidates();
+  const common = { q: str(sp.q), category: str(sp.category), sort: parseSort(str(sp.sort)) };
   const countOf: Record<Tab, number> = { sb: counts.sb, dpro: counts.dpro };
 
   return (
@@ -42,9 +44,9 @@ export default async function ImportsPage({ searchParams }: PageProps<"/imports"
         })}
       </div>
       {tab === "sb" ? (
-        <SbTab filters={{ dismissed: sp.status === "dismissed", judge: str(sp.judge), media: str(sp.media), page: str(sp.page), show: str(sp.show) }} />
+        <SbTab filters={{ dismissed: sp.status === "dismissed", judge: str(sp.judge), media: str(sp.media), page: str(sp.page), show: str(sp.show), ...common }} />
       ) : (
-        <DproTab />
+        <DproTab filters={common} />
       )}
     </div>
   );

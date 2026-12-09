@@ -10,6 +10,7 @@ import { DISMISS_REASONS } from "@/lib/domain/constants";
 import { SB_ALL_CREATIVES_LABEL, isAllCreatives } from "@/lib/domain/sb-creative";
 import { parseLpPreview, type LpPreview } from "@/lib/domain/lp-preview";
 import { refreshSearchIndex } from "./embeddings";
+import { captureArticle } from "./files";
 import { SB_CANDIDATE_ORDER } from "./sb-candidate-order";
 
 const str = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
@@ -42,12 +43,24 @@ export interface SbCandidate {
 
 export const SB_CANDIDATES_PAGE_SIZE = 50;
 
+export type SpendSort = "spend_desc" | "spend_asc";
+
+/** Escapes LIKE wildcards so user text matches literally. */
+function likePattern(q: string): string {
+  return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
 export interface SbCandidateFilter {
   status: "open" | "dismissed";
   /** Empty = every judgment (hit, fair, pending, miss). */
   judge: string[];
   media?: string;
   page?: string;
+  /** Free text over the Version, page and parameter names and the Version URL. */
+  q?: string;
+  categoryId?: string;
+  /** Spend order; undefined keeps SB_CANDIDATE_ORDER. */
+  sort?: SpendSort;
   limit?: number;
 }
 
@@ -67,10 +80,21 @@ export async function listSbCandidates(filter: SbCandidateFilter): Promise<{ ite
     clauses.push("v.page_id = ?");
     args.push(filter.page);
   }
+  if (filter.categoryId) {
+    clauses.push("sc.category_id = ?");
+    args.push(filter.categoryId);
+  }
+  const q = filter.q?.trim();
+  if (q) {
+    clauses.push("(v.name LIKE ? ESCAPE '\\' OR sp.name LIKE ? ESCAPE '\\' OR cr.name LIKE ? ESCAPE '\\' OR v.url LIKE ? ESCAPE '\\')");
+    const like = likePattern(q);
+    args.push(like, like, like, like);
+  }
   const where = clauses.join(" AND ");
+  const order = filter.sort === "spend_asc" ? "COALESCE(t.spend, 0) ASC, sc.first_seen_at DESC" : filter.sort === "spend_desc" ? "COALESCE(t.spend, 0) DESC, sc.first_seen_at DESC" : SB_CANDIDATE_ORDER;
   const limit = Math.max(1, Math.min(filter.limit ?? SB_CANDIDATES_PAGE_SIZE, 1000));
   const count = await getRawClient().execute({
-    sql: `SELECT COUNT(*) n FROM sb_candidates sc LEFT JOIN sb_versions v ON v.id = sc.sb_version_id WHERE ${where}`,
+    sql: `SELECT COUNT(*) n FROM sb_candidates sc LEFT JOIN sb_versions v ON v.id = sc.sb_version_id LEFT JOIN sb_pages sp ON sp.id = v.page_id LEFT JOIN sb_creatives cr ON cr.id = sc.sb_creative_id WHERE ${where}`,
     args,
   });
   const res = await getRawClient().execute({
@@ -86,7 +110,7 @@ export async function listSbCandidates(filter: SbCandidateFilter): Promise<{ ite
           ) t ON t.sb_version_id = sc.sb_version_id AND t.sb_creative_id = sc.sb_creative_id AND t.media = sc.media
           LEFT JOIN sb_pages sp ON sp.id = v.page_id LEFT JOIN sb_creatives cr ON cr.id = sc.sb_creative_id
           WHERE ${where}
-          ORDER BY ${SB_CANDIDATE_ORDER}
+          ORDER BY ${order}
           LIMIT ?`,
     args: [...args, limit],
   });
@@ -193,10 +217,29 @@ export interface DproCandidate {
   fetchedAt: string;
 }
 
-export async function listDproCandidates(): Promise<{ items: DproCandidate[]; lastFetchedAt: string | null; conditions: { category: string | null; media: string[]; minEstSpend: number | null; minDays: number | null; lpType: string }[] }> {
+export interface DproCandidateFilter {
+  q?: string;
+  categoryId?: string;
+  sort?: SpendSort;
+}
+
+export async function listDproCandidates(filter: DproCandidateFilter = {}): Promise<{ items: DproCandidate[]; lastFetchedAt: string | null; conditions: { category: string | null; media: string[]; minEstSpend: number | null; minDays: number | null; lpType: string }[] }> {
   const client = getRawClient();
+  const clauses = ["d.status = 'pending'"];
+  const args: InValue[] = [];
+  if (filter.categoryId) {
+    clauses.push("d.category_id = ?");
+    args.push(filter.categoryId);
+  }
+  const q = filter.q?.trim();
+  if (q) {
+    clauses.push("(d.product_name LIKE ? ESCAPE '\\' OR d.advertiser LIKE ? ESCAPE '\\' OR d.ad_text LIKE ? ESCAPE '\\' OR d.lp_url LIKE ? ESCAPE '\\')");
+    const like = likePattern(q);
+    args.push(like, like, like, like);
+  }
+  const dir = filter.sort === "spend_asc" ? "ASC" : "DESC";
   const [items, last, conds] = await Promise.all([
-    client.execute(`SELECT d.*, c.name cname FROM dpro_candidates d LEFT JOIN categories c ON c.id = d.category_id WHERE d.status = 'pending' ORDER BY d.est_spend DESC LIMIT 200`),
+    client.execute({ sql: `SELECT d.*, c.name cname FROM dpro_candidates d LEFT JOIN categories c ON c.id = d.category_id WHERE ${clauses.join(" AND ")} ORDER BY COALESCE(d.est_spend, 0) ${dir} LIMIT 200`, args }),
     client.execute("SELECT MAX(fetched_at) t FROM dpro_candidates"),
     client.execute("SELECT dc.*, c.name cname FROM dpro_conditions dc LEFT JOIN categories c ON c.id = dc.category_id WHERE dc.is_active = 1"),
   ]);
@@ -210,6 +253,19 @@ export async function listDproCandidates(): Promise<{ items: DproCandidate[]; la
     lastFetchedAt: str(last.rows[0]?.t),
     conditions: conds.rows.map((c) => ({ category: str(c.cname), media: c.media_json ? (JSON.parse(String(c.media_json)) as string[]) : [], minEstSpend: num(c.min_est_spend), minDays: num(c.min_days), lpType: String(c.lp_type) })),
   };
+}
+
+/** Preview of the candidate's LP. Null when it has no LP URL or the page cannot be fetched (the card then shows a placeholder). */
+export async function getDproCandidateLpPreview(id: string): Promise<LpPreview | null> {
+  const row = (await getRawClient().execute({ sql: "SELECT lp_url FROM dpro_candidates WHERE id = ?", args: [id] })).rows[0];
+  if (!row) throw notFound("取り込み候補");
+  const url = str(row.lp_url);
+  if (!url || !url.startsWith("https://")) return null;
+  try {
+    return (await captureArticle(url)).preview;
+  } catch {
+    return null;
+  }
 }
 
 export const dproPatchSchema = z.object({ categoryId: z.string().nullable().optional(), tags: z.array(z.string().max(50)).max(20).optional() });

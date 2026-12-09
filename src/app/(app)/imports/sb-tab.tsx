@@ -7,9 +7,12 @@ import { SB_MAX_PAGES, getRefreshView } from "@/server/sb-refresh";
 import { groupByVersion } from "@/lib/domain/sb-candidate-group";
 import { VersionGroupCard } from "./sb-version-group";
 import { SbRefresh } from "./sb-refresh";
+import { FilterSelect } from "./filter-select";
 import { SbSearch } from "./sb-search";
+import { listCategoriesAdmin } from "@/server/services/admin";
+import { CandidateFilters, type CommonFilters } from "./candidate-filters";
 
-export interface SbTabFilters {
+export interface SbTabFilters extends CommonFilters {
   dismissed: boolean;
   judge?: string;
   media?: string;
@@ -23,19 +26,22 @@ const JUDGES = ["hit", "fair", "pending", "miss"] as const;
 const PILL = "h-10 px-[14px] text-sm inline-flex items-center border";
 
 export async function SbTab({ filters }: { filters: SbTabFilters }) {
-  const { dismissed, media, page } = filters;
+  const { dismissed, media, page, q, category, sort } = filters;
   const judge = JUDGES.find((j) => j === filters.judge);
   const limit = Math.max(SB_CANDIDATES_PAGE_SIZE, Number(filters.show) || SB_CANDIDATES_PAGE_SIZE);
   const status = dismissed ? "dismissed" : "open";
-  const [{ items, total }, pages, refresh] = await Promise.all([
-    listSbCandidates({ status, judge: judge ? [judge] : [], media, page, limit }),
+  const [{ items, total }, pages, refresh, cats] = await Promise.all([
+    listSbCandidates({ status, judge: judge ? [judge] : [], media, page, q, categoryId: category, sort, limit }),
     candidatePages(),
     getRefreshView(),
+    listCategoriesAdmin(),
   ]);
+  const parents = cats.filter((c) => !c.parentId);
+  const categoryOptions = cats.filter((c) => c.parentId && c.isActive).map((c) => ({ id: c.id, label: `${parents.find((p) => p.id === c.parentId)?.name ?? ""} ＞ ${c.name}` }));
 
   const href = (patch: Record<string, string | null>) => {
     const p = new URLSearchParams({ tab: "sb" });
-    const base: Record<string, string | undefined> = { status: dismissed ? "dismissed" : undefined, judge, media, page };
+    const base: Record<string, string | undefined> = { status: dismissed ? "dismissed" : undefined, judge, media, page, q, category, sort };
     for (const [k, v] of Object.entries({ ...base, ...patch })) if (v) p.set(k, v);
     return `/imports?${p.toString()}`;
   };
@@ -54,19 +60,19 @@ export async function SbTab({ filters }: { filters: SbTabFilters }) {
         <form className="flex flex-wrap items-center gap-2" action="/imports">
           <input type="hidden" name="tab" value="sb" />
           {dismissed ? <input type="hidden" name="status" value="dismissed" /> : null}
-          <select name="media" defaultValue={media ?? ""} className="h-10 border border-line-2 bg-white px-3 text-sm" aria-label="媒体">
+          <CandidateFilters filters={{ q, category, sort }} categories={categoryOptions} defaultSortLabel="並び：成果の良い順" />
+          <FilterSelect name="media" defaultValue={media ?? ""} className="h-10 border border-line-2 bg-white px-3 text-sm" aria-label="媒体">
             <option value="">媒体：すべて</option>
             {MEDIA.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
-          </select>
-          <select name="page" defaultValue={page ?? ""} className="h-10 border border-line-2 bg-white px-3 text-sm" aria-label="beyondページ">
+          </FilterSelect>
+          <FilterSelect name="page" defaultValue={page ?? ""} className="h-10 border border-line-2 bg-white px-3 text-sm" aria-label="beyondページ">
             <option value="">beyondページ：すべて</option>
             {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <select name="judge" defaultValue={judge ?? ""} className="h-10 border border-line-2 bg-white px-3 text-sm" aria-label="判定">
+          </FilterSelect>
+          <FilterSelect name="judge" defaultValue={judge ?? ""} className="h-10 border border-line-2 bg-white px-3 text-sm" aria-label="判定">
             <option value="">判定：すべて</option>
             {JUDGES.map((j) => <option key={j} value={j}>{JUDGE_LABEL[j]}</option>)}
-          </select>
-          <button type="submit" className="h-10 px-[14px] text-sm border border-ink bg-white">絞り込む</button>
+          </FilterSelect>
         </form>
       </div>
       {items.length === 0 ? (

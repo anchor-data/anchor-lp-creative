@@ -9,7 +9,7 @@ let active = 0;
 const waiting: (() => void)[] = [];
 
 /** Squad beyond へ同時に投げる取得を絞る（候補が多いと一斉に呼んでしまうため）。 */
-async function limited<T>(task: () => Promise<T>): Promise<T> {
+export async function limited<T>(task: () => Promise<T>): Promise<T> {
   if (active >= MAX_PARALLEL) await new Promise<void>((resolve) => waiting.push(resolve));
   active++;
   try {

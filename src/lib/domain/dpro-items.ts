@@ -139,3 +139,15 @@ export function selectCandidates(rows: readonly DproItem[], cond: DproCondition)
   const wanted = new Set(cond.media);
   return rows.filter((r) => wanted.size === 0 || wanted.has(mediaFromApp(r.app_name))).slice(0, cond.topN);
 }
+
+/** The ad's YouTube video id, taken from the thumbnail path (assets.douga-pro.com/youtube|shorts/<id>/...). Other media expose no playable URL. */
+export function youtubeIdFromThumbnail(thumbnailUrl: string | null | undefined): string | null {
+  const m = thumbnailUrl ? /\/(?:youtube|shorts)\/([\w-]{11})\//.exec(thumbnailUrl) : null;
+  return m?.[1] ?? null;
+}
+
+/** Watch URL for a YouTube video id found in a creative's source URL (watch, shorts, embed or youtu.be); null for any other URL. */
+export function youtubeIdFromUrl(url: string | null | undefined): string | null {
+  const m = url ? /^https?:\/\/(?:www\.|m\.)?(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(url) : null;
+  return m?.[1] ?? null;
+}

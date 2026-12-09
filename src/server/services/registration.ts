@@ -223,10 +223,14 @@ export async function deleteDraft(user: CurrentUser, id: string): Promise<void> 
 
 // --- products & pickers ---------------------------------------------------------
 
+/** Registered products for the pickers. A product whose every 組み合わせ was deleted from the gallery is left out (one with none yet stays). */
 export async function searchProducts(q: string): Promise<{ id: string; name: string; clientName: string; categoryId: string; categoryName: string; target: string; priceRange: string | null; usp: string | null; offer: string | null }[]> {
   const res = await getRawClient().execute({
     sql: `SELECT p.*, c.name cname FROM products p JOIN categories c ON c.id = p.category_id
-          WHERE p.deleted_at IS NULL AND (p.name LIKE ? OR p.client_name LIKE ?) ORDER BY p.updated_at DESC LIMIT 30`,
+          WHERE p.deleted_at IS NULL AND (p.name LIKE ? OR p.client_name LIKE ?)
+            AND (EXISTS (SELECT 1 FROM combinations x WHERE x.product_id = p.id AND x.deleted_at IS NULL)
+                 OR NOT EXISTS (SELECT 1 FROM combinations x WHERE x.product_id = p.id))
+          ORDER BY p.updated_at DESC LIMIT 30`,
     args: [`%${q}%`, `%${q}%`],
   });
   return res.rows.map((r) => ({

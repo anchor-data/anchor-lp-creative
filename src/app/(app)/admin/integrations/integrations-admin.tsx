@@ -1,13 +1,13 @@
 "use client";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { dateTime } from "@/lib/format";
 import { Button, Card, CardTitle, Field, Input, Select } from "@/components/ui";
 import { api, errorMessage } from "@/components/client";
 import { useToast } from "@/components/toast";
 
 interface Props {
-  status: { sb: { configured: boolean; keyExpiresOn: string | null; daysLeft: number | null; usageToday: number; lastHealth: { status: string; at: string; error: string | null } | null }; dpro: { configured: boolean; usageToday: number } };
+  status: { sb: { configured: boolean; keyExpiresOn: string | null; daysLeft: number | null; usageToday: number; lastHealth: { status: string; at: string; error: string | null } | null }; dpro: { configured: boolean; connectedAt: string | null; usageToday: number } };
   runs: { id: string; job: string; targetDate: string | null; status: string; items: number | null; error: string | null; startedAt: string; finishedAt: string | null }[];
   jobs: { id: string; label: string }[];
 }
@@ -21,6 +21,34 @@ export function IntegrationsAdmin({ status, runs, jobs }: Props) {
   const [targetDate, setTargetDate] = useState("");
   const [expiry, setExpiry] = useState(status.sb.keyExpiresOn ?? "");
   const [busy, setBusy] = useState(false);
+  const [tools, setTools] = useState<{ name: string; description?: string }[] | null>(null);
+  const params = useSearchParams();
+  const dproResult = params.get("dpro");
+  const dproMessage = params.get("message");
+
+  useEffect(() => {
+    if (dproResult === "connected") toast.info("動画広告分析Proに接続しました");
+    else if (dproResult === "error") toast.error(dproMessage ?? "接続に失敗しました");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dproResult, dproMessage]);
+
+  const connectDpro = async () => {
+    setBusy(true);
+    try {
+      const r = await api<{ url: string }>("/api/admin/integrations/dpro/connect", { method: "POST", json: {} });
+      window.location.assign(r.url);
+    } catch (err) {
+      toast.error(errorMessage(err));
+      setBusy(false);
+    }
+  };
+  const disconnectDpro = async () => {
+    try { await api("/api/admin/integrations/dpro/disconnect", { method: "POST", json: {} }); setTools(null); toast.info("接続を解除しました"); router.refresh(); } catch (err) { toast.error(errorMessage(err)); }
+  };
+  const loadTools = async () => {
+    setBusy(true);
+    try { setTools((await api<{ tools: { name: string; description?: string }[] }>("/api/admin/integrations/dpro/tools")).tools); } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -41,8 +69,17 @@ export function IntegrationsAdmin({ status, runs, jobs }: Props) {
         </Card>
         <Card className="p-5">
           <CardTitle>動画広告分析Pro（DPro）</CardTitle>
-          <p className="text-sm text-ink-3">接続方式は回答待ち（U-10）です。方式B（メンバーのAIツールから POST /api/dpro/candidates）で候補を受け付けられます。</p>
-          <p className="text-sm mt-2">本日の利用回数：{status.dpro.usageToday}</p>
+          <dl className="text-sm grid grid-cols-[9rem_1fr] gap-y-2">
+            <dt className="text-ink-3">接続状態</dt><dd>{status.dpro.configured ? `接続済み（${dateTime(status.dpro.connectedAt)}）` : "未接続"}</dd>
+            <dt className="text-ink-3">本日の利用回数</dt><dd>{status.dpro.usageToday}</dd>
+          </dl>
+          <div className="flex flex-wrap gap-2 mt-4">
+            <Button size="sm" disabled={busy} onClick={connectDpro}>{status.dpro.configured ? "接続し直す" : "接続する"}</Button>
+            {status.dpro.configured ? <Button size="sm" variant="dark" disabled={busy} onClick={loadTools}>ツール一覧を確認</Button> : null}
+            {status.dpro.configured ? <Button size="sm" variant="dark" disabled={busy} onClick={disconnectDpro}>接続を解除</Button> : null}
+          </div>
+          {tools ? <ul className="text-xs text-ink-3 mt-3 flex flex-col gap-1">{tools.map((t) => <li key={t.name}><span className="font-bold text-ink-2">{t.name}</span>{t.description ? `：${t.description.slice(0, 80)}` : ""}</li>)}</ul> : null}
+          <p className="text-xs text-ink-4 mt-2">OAuthで1回認可します。トークンは暗号化してDBに保存し、自動で更新します。メンバーのAIツールからの送信（方式B）も引き続き使えます。</p>
         </Card>
       </div>
       <Card className="p-5">

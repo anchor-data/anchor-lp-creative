@@ -22,7 +22,7 @@
   ],
   "r2_buckets": [
     // Creatives, thumbnails, LP screenshots. Not a public bucket.
-    { "binding": "FILES", "bucket_name": "anchor-lp-files" }
+    { "binding": "FILES", "bucket_name": "anchor-lp-files", "remote": true }
   ],
   // Embeddings (@cf/baai/bge-m3, 1024 dims)
   "ai": { "binding": "AI" },

@@ -8,6 +8,7 @@ import type { CurrentUser } from "../auth";
 import { METRIC_KEYS, type JudgeRule } from "@/lib/domain/judge";
 import { DEFAULT_REC_WEIGHTS, type RecWeights } from "@/lib/domain/recommend";
 import { wouldRemoveLastAdmin } from "@/lib/domain/permissions";
+import { jstToday } from "@/lib/format";
 import { loadCriteria, previewCriteriaChange, recomputeJudgments, type CategoryCriteria } from "./judging";
 
 const now = (): string => new Date().toISOString();
@@ -233,18 +234,20 @@ export async function patchUser(user: CurrentUser, id: string, patch: z.infer<ty
 
 export async function integrationStatus(): Promise<{
   sb: { configured: boolean; keyExpiresOn: string | null; daysLeft: number | null; usageToday: number; lastHealth: { status: string; at: string; error: string | null } | null };
-  dpro: { configured: boolean; usageToday: number };
+  dpro: { configured: boolean; connectedAt: string | null; usageToday: number };
 }> {
   const client = getRawClient();
   const today = now().slice(0, 10);
   const [expiry, sbUsage, dproUsage, health] = await Promise.all([
     client.execute("SELECT value_json FROM settings WHERE key = 'sb_key_expiry'"),
     client.execute({ sql: "SELECT SUM(count) n FROM api_usage WHERE provider = 'squadbeyond' AND date = ?", args: [today] }),
-    client.execute({ sql: "SELECT SUM(count) n FROM api_usage WHERE provider = 'dpro' AND date = ?", args: [today] }),
+    client.execute({ sql: "SELECT SUM(count) n FROM api_usage WHERE provider = 'dpro' AND date = ?", args: [jstToday()] }),
     client.execute("SELECT status, started_at, error FROM job_runs WHERE job = 'J-01' ORDER BY started_at DESC LIMIT 1"),
   ]);
   const expiresOn = expiry.rows[0] ? (JSON.parse(String(expiry.rows[0].value_json)) as { expiresOn?: string }).expiresOn ?? null : null;
   const { getEnv } = await import("../env");
+  const { dproConnection } = await import("../integrations/dpro-oauth");
+  const dpro = await dproConnection().catch(() => ({ connected: false, connectedAt: null }));
   const env = getEnv();
   return {
     sb: {
@@ -254,7 +257,7 @@ export async function integrationStatus(): Promise<{
       usageToday: Number(sbUsage.rows[0]?.n ?? 0),
       lastHealth: health.rows[0] ? { status: String(health.rows[0].status), at: String(health.rows[0].started_at), error: health.rows[0].error ? String(health.rows[0].error) : null } : null,
     },
-    dpro: { configured: false, usageToday: Number(dproUsage.rows[0]?.n ?? 0) },
+    dpro: { configured: dpro.connected, connectedAt: dpro.connectedAt, usageToday: Number(dproUsage.rows[0]?.n ?? 0) },
   };
 }
 

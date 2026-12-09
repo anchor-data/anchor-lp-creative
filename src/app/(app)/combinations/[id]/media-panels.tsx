@@ -36,7 +36,7 @@ export function CreativeAnalysisPanel({ creativeId, r2Key, sourceUrl, mainCopy, 
   return (
     <div className="flex flex-col gap-3">
       {analysis ? <VideoAnalysisView analysis={analysis} /> : <p className="text-sm text-ink-4">まだ解析していません</p>}
-      {canEdit ? <VideoAnalyzer source={{ r2Key, url: r2Key ? null : sourceUrl }} mainCopy={mainCopy} productName={productName} hasResult={Boolean(analysis)} onAnalyzed={save} /> : null}
+      {canEdit ? <VideoAnalyzer source={{ r2Key, url: r2Key ? null : sourceUrl, knownTranscript: analysis?.transcriptSource === "dpro" ? analysis.transcript : null, durationSec: analysis?.durationSec ?? null }} mainCopy={mainCopy} productName={productName} hasResult={Boolean(analysis)} onAnalyzed={save} /> : null}
     </div>
   );
 }

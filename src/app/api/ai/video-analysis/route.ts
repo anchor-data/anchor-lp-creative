@@ -8,6 +8,8 @@ const metaSchema = z.object({
   durationSec: z.number().min(0).max(36_000).nullable(),
   mainCopy: z.string().max(2000).nullable().default(null),
   productName: z.string().max(200).nullable().default(null),
+  /** Narration imported from 動画広告分析Pro; used in place of speech recognition. */
+  transcript: z.string().max(20_000).nullable().default(null),
 });
 
 const isJpeg = (b: Uint8Array): boolean => b[0] === 0xff && b[1] === 0xd8;
@@ -43,5 +45,5 @@ export const POST = handler(async (req: Request) => {
     audio = await audioFile.arrayBuffer();
     if (!isWav(new Uint8Array(audio.slice(0, 12)))) throw new ApiError("VALIDATION_ERROR", "音声の形式が正しくありません");
   }
-  return ok(await analyzeVideo({ frames, audio, durationSec: meta.durationSec, mainCopy: meta.mainCopy, productName: meta.productName }));
+  return ok(await analyzeVideo({ frames, audio, durationSec: meta.durationSec, mainCopy: meta.mainCopy, productName: meta.productName, knownTranscript: meta.transcript }));
 });

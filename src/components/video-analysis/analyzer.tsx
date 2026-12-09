@@ -26,11 +26,11 @@ export function VideoAnalyzer({ source, mainCopy, productName, hasResult, onAnal
 
   const run = async () => {
     if (!src) return;
-    if (hasResult && !(await confirm({ title: "AIで動画を解析し直しますか？", message: "今の解析結果は、AIの新しい結果で置き換わります。動画の読み込みに時間がかかります。", confirmLabel: "解析し直す" }))) return;
+    if (hasResult && !source.knownTranscript && !(await confirm({ title: "AIで動画を解析し直しますか？", message: "今の解析結果は、AIの新しい結果で置き換わります。動画の読み込みに時間がかかります。", confirmLabel: "解析し直す" }))) return;
     try {
       const result = await runVideoAnalysis(source, { mainCopy, productName, onPhase: setPhase });
       await onAnalyzed(result);
-      toast.info(result.analysis.transcriptSource === "whisper" ? "動画を解析しました（音声の文字起こしつき）" : "動画を解析しました（音声なし・画面の文字から解析）");
+      toast.info(result.analysis.transcriptSource === "dpro" ? "動画を解析しました（動画広告分析Proの文字起こしを保持）" : result.analysis.transcriptSource === "whisper" ? "動画を解析しました（音声の文字起こしつき）" : "動画を解析しました（音声なし・画面の文字から解析）");
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {

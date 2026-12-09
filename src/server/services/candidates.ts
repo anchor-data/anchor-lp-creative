@@ -8,6 +8,7 @@ import type { CurrentUser } from "../auth";
 import type { JudgeBasis, JudgeResult } from "@/lib/domain/judge";
 import { DISMISS_REASONS } from "@/lib/domain/constants";
 import { SB_ALL_CREATIVES_LABEL, isAllCreatives } from "@/lib/domain/sb-creative";
+import { youtubeIdFromThumbnail } from "@/lib/domain/dpro-items";
 import { parseLpPreview, type LpPreview } from "@/lib/domain/lp-preview";
 import { refreshSearchIndex } from "./embeddings";
 import { captureArticle } from "./files";
@@ -296,6 +297,12 @@ export async function patchDproCandidate(user: CurrentUser, id: string, patch: z
 }
 
 /** Approving turns DPro candidates into market cases (combinations origin=market). */
+/** Where the approved ad's video lives: the YouTube watch URL when the thumbnail reveals one, else DPro's detail page, else the LP. */
+function creativeSourceUrl(r: Record<string, unknown>): string {
+  const yt = youtubeIdFromThumbnail(str(r.thumbnail_url));
+  return yt ? `https://www.youtube.com/watch?v=${yt}` : String(r.dpro_detail_url ?? r.lp_url ?? "https://example.com");
+}
+
 export async function approveDproCandidates(user: CurrentUser, ids: readonly string[]): Promise<{ approved: string[] }> {
   if (ids.length === 0) throw new ApiError("VALIDATION_ERROR", "承認する候補を選んでください");
   const client = getRawClient();
@@ -316,7 +323,7 @@ export async function approveDproCandidates(user: CurrentUser, ids: readonly str
     const date = String(r.first_seen_date ?? now.slice(0, 10));
     statements.push(
       { sql: "INSERT INTO products (id, name, client_name, category_id, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", args: [productId, String(r.product_name ?? "（市場事例）"), String(r.advertiser ?? "（市場事例）"), String(r.category_id), user.id, now, now] },
-      { sql: "INSERT INTO creatives (id, product_id, kind, source_url, duration_sec, main_copy, script_json, created_by, created_at, updated_at) VALUES (?, ?, 'video', ?, ?, ?, ?, ?, ?, ?)", args: [creativeId, productId, String(r.dpro_detail_url ?? r.lp_url ?? "https://example.com"), r.duration_sec, r.ad_text, r.narration ? JSON.stringify([{ from: 0, to: Number(r.duration_sec ?? 0), visual: "", telop: "", narration: String(r.narration) }]) : null, user.id, now, now] },
+      { sql: "INSERT INTO creatives (id, product_id, kind, source_url, duration_sec, main_copy, script_json, created_by, created_at, updated_at) VALUES (?, ?, 'video', ?, ?, ?, ?, ?, ?, ?)", args: [creativeId, productId, creativeSourceUrl(r), r.duration_sec, r.ad_text, r.narration ? JSON.stringify([{ from: 0, to: Number(r.duration_sec ?? 0), visual: "", telop: "", narration: String(r.narration) }]) : null, user.id, now, now] },
       { sql: "INSERT INTO articles (id, product_id, url, title, body_text, blocks_json, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?)", args: [articleId, productId, String(r.lp_url ?? ""), String(r.product_name ?? ""), r.lp_text, user.id, now, now] },
       { sql: `INSERT INTO combinations (id, product_id, creative_id, article_id, media, start_date, origin, metrics_source, dpro_ad_id, created_by, created_at, updated_at)
               VALUES (?, ?, ?, ?, ?, ?, 'market', 'dpro', ?, ?, ?, ?)`, args: [combinationId, productId, creativeId, articleId, String(r.media ?? "other"), date, String(r.dpro_ad_id), user.id, now, now] },

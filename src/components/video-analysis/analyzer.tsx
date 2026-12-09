@@ -95,7 +95,7 @@ export function VideoAnalysisView({ analysis, showScenes = false }: { analysis: 
         </details>
       ) : null}
       <p className="text-[11px] text-ink-4">
-        {analysis.transcriptSource === "whisper" ? "音声の文字起こしとフレーム" : "フレーム（画面の文字）のみ"} {analysis.frameCount}枚から解析・{new Date(analysis.analyzedAt).toLocaleString("ja-JP")}
+        {analysis.transcriptSource === "dpro" ? "動画広告分析Proの文字起こしを取り込み・" : `${analysis.transcriptSource === "whisper" ? "音声の文字起こしとフレーム" : "フレーム（画面の文字）のみ"} ${analysis.frameCount}枚から解析・`}{new Date(analysis.analyzedAt).toLocaleString("ja-JP")}
       </p>
     </div>
   );

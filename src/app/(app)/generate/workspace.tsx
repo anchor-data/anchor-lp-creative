@@ -46,22 +46,21 @@ export function GenerateWorkspace({ categories, refId, initial, canLink }: { cat
   const [tab, setTab] = useState(0);
   const [busy, setBusy] = useState(false);
   const [productQuery, setProductQuery] = useState("");
-  const [productHits, setProductHits] = useState<{ id: string; name: string; categoryId: string; categoryName: string; target: string; usp: string | null; offer: string | null }[]>([]);
+  const [productOpen, setProductOpen] = useState(false);
+  const [productHits, setProductHits] = useState<{ id: string; name: string; categoryId: string; categoryName: string; target: string; usp: string | null; offer: string | null }[] | null>(null); // null = 初回の取得中
   const abort = useRef<AbortController | null>(null);
   const refTitles = [...(recs ?? []).map((r) => ({ id: r.id, title: r.title })), ...(initial?.refs ?? []).map((r) => ({ id: r.combinationId, title: r.title }))];
 
   const set = (patch: Partial<ProductInput>) => setProduct((p) => ({ ...p, ...patch }));
 
   useEffect(() => {
-    if (productQuery.trim().length < 1) {
-      setProductHits([]);
-      return;
-    }
+    if (!productOpen) return;
+    // 開いた直後は絞り込みなしで直近の商材を出し、入力があればデバウンスして検索する
     const t = setTimeout(() => {
-      api<{ items: typeof productHits }>(`/api/products?q=${encodeURIComponent(productQuery)}`).then((r) => setProductHits(r.items)).catch(() => setProductHits([]));
-    }, 250);
+      api<{ items: NonNullable<typeof productHits> }>(`/api/products?q=${encodeURIComponent(productQuery.trim())}`).then((r) => setProductHits(r.items)).catch(() => setProductHits([]));
+    }, productQuery.trim() ? 250 : 0);
     return () => clearTimeout(t);
-  }, [productQuery]);
+  }, [productQuery, productOpen]);
 
   const findRecs = async () => {
     const parsed = productInputSchema.safeParse(product);
@@ -191,16 +190,44 @@ export function GenerateWorkspace({ categories, refId, initial, canLink }: { cat
       <section className="bg-white border border-line p-5 w-full xl:w-[320px] shrink-0 flex flex-col gap-3.5">
         <h2 className="text-base font-bold">1. 商材情報</h2>
         <div className="relative">
-          <Input placeholder="登録済み商材から呼び出す" value={productQuery} onChange={(e) => setProductQuery(e.target.value)} className="h-9 text-xs" />
-          {productHits.length > 0 ? (
-            <ul className="absolute z-20 left-0 right-0 bg-white border border-line-2 max-h-60 overflow-auto">
-              {productHits.map((h) => (
-                <li key={h.id}>
-                  <button type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-canvas" onClick={() => { set({ productId: h.id, name: h.name, categoryId: h.categoryId, target: h.target || product.target, usp: h.usp ?? product.usp, offer: h.offer ?? product.offer }); setProductQuery(""); }}>
-                    {h.name}<span className="text-xs text-ink-3 ml-1.5">{h.categoryName}</span>
-                  </button>
-                </li>
-              ))}
+          <Input
+            placeholder="登録済み商材から呼び出す"
+            value={productQuery}
+            onChange={(e) => setProductQuery(e.target.value)}
+            onFocus={() => setProductOpen(true)}
+            onClick={() => setProductOpen(true)}
+            onBlur={() => setProductOpen(false)}
+            role="combobox"
+            aria-expanded={productOpen}
+            aria-controls="product-recall-list"
+            autoComplete="off"
+            className="h-9 text-xs pr-8"
+          />
+          <span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-3">▾</span>
+          {productOpen ? (
+            <ul id="product-recall-list" role="listbox" className="absolute z-20 left-0 right-0 bg-white border border-line-2 max-h-60 overflow-auto">
+              {productHits === null ? (
+                <li className="px-3 py-2 text-xs text-ink-3">読み込み中…</li>
+              ) : productHits.length === 0 ? (
+                <li className="px-3 py-2 text-xs text-ink-3">{productQuery.trim() ? "該当する商材がありません" : "登録済みの商材がありません"}</li>
+              ) : (
+                productHits.map((h) => (
+                  <li key={h.id} role="option" aria-selected={product.productId === h.id}>
+                    <button
+                      type="button"
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-canvas"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        set({ productId: h.id, name: h.name, categoryId: h.categoryId, target: h.target || product.target, usp: h.usp ?? product.usp, offer: h.offer ?? product.offer });
+                        setProductQuery("");
+                        setProductOpen(false);
+                      }}
+                    >
+                      {h.name}<span className="text-xs text-ink-3 ml-1.5">{h.categoryName}</span>
+                    </button>
+                  </li>
+                ))
+              )}
             </ul>
           ) : null}
         </div>

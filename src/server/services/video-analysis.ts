@@ -26,6 +26,8 @@ export interface AnalyzeVideoInput {
   durationSec: number | null;
   mainCopy: string | null;
   productName: string | null;
+  /** Transcript already known (動画広告分析Pro). Replaces speech recognition and is kept in the result. */
+  knownTranscript?: string | null;
 }
 
 interface Transcript {
@@ -95,7 +97,8 @@ function userContent(input: AnalyzeVideoInput, transcript: Transcript | null): A
 export async function analyzeVideo(input: AnalyzeVideoInput): Promise<VideoAnalysis> {
   if (input.frames.length === 0) throw new ApiError("VALIDATION_ERROR", "動画のフレームを取得できませんでした");
   const env = getEnv();
-  const transcript = await transcribe(input.audio);
+  const known = input.knownTranscript?.trim();
+  const transcript: Transcript | null = known ? { text: known, segments: [] } : await transcribe(input.audio);
   let text: string;
   try {
     const msg = await claude().messages.create({
@@ -127,7 +130,7 @@ export async function analyzeVideo(input: AnalyzeVideoInput): Promise<VideoAnaly
       .filter((s) => s.to >= s.from)
       .sort((a, b) => a.from - b.from),
     transcript: transcript?.text.slice(0, 20000) ?? "",
-    transcriptSource: transcript ? "whisper" : "frames",
+    transcriptSource: known ? "dpro" : transcript ? "whisper" : "frames",
     frameCount: input.frames.length,
     durationSec: input.durationSec,
     model: env.CLAUDE_MODEL_MAIN,

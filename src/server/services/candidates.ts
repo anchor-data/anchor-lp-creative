@@ -321,6 +321,20 @@ async function captureLpPreviews(rows: readonly Record<string, unknown>[]): Prom
   return out;
 }
 
+/** 台本 (script_json) and 動画の解析 (analysis_json) built from the spoken text 動画広告分析Pro returns. Both null when it has none. main_copy stays empty: that text is the narration, not the headline copy. */
+function dproScriptColumns(r: Record<string, unknown>, now: string): [string | null, string | null] {
+  const spoken = (str(r.narration) ?? str(r.ad_text))?.trim();
+  if (!spoken) return [null, null];
+  const durationSec = r.duration_sec === null || r.duration_sec === undefined ? null : Number(r.duration_sec);
+  const scenes = [{ from: 0, to: durationSec ?? 0, visual: "", telop: "", narration: spoken }];
+  const analysis = {
+    summary: "動画広告分析Proの文字起こしを取り込みました。「解析する」で要約・構成・訴求点が入ります。",
+    hook: { type: "", text: "", why: "" }, appealPoints: [], structure: "", cta: "", scenes, transcript: spoken,
+    transcriptSource: "dpro", frameCount: 0, durationSec, model: "動画広告分析Pro", analyzedAt: now,
+  };
+  return [JSON.stringify(scenes), JSON.stringify(analysis)];
+}
+
 export async function approveDproCandidates(user: CurrentUser, ids: readonly string[]): Promise<{ approved: string[] }> {
   if (ids.length === 0) throw new ApiError("VALIDATION_ERROR", "承認する候補を選んでください");
   const client = getRawClient();
@@ -342,7 +356,7 @@ export async function approveDproCandidates(user: CurrentUser, ids: readonly str
     const date = String(r.first_seen_date ?? now.slice(0, 10));
     statements.push(
       { sql: "INSERT INTO products (id, name, client_name, category_id, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", args: [productId, String(r.product_name ?? "（市場事例）"), String(r.advertiser ?? "（市場事例）"), String(r.category_id), user.id, now, now] },
-      { sql: "INSERT INTO creatives (id, product_id, kind, source_url, duration_sec, main_copy, script_json, created_by, created_at, updated_at) VALUES (?, ?, 'video', ?, ?, ?, ?, ?, ?, ?)", args: [creativeId, productId, creativeSourceUrl(r), r.duration_sec, r.ad_text, r.narration ? JSON.stringify([{ from: 0, to: Number(r.duration_sec ?? 0), visual: "", telop: "", narration: String(r.narration) }]) : null, user.id, now, now] },
+      { sql: "INSERT INTO creatives (id, product_id, kind, source_url, duration_sec, main_copy, script_json, analysis_json, created_by, created_at, updated_at) VALUES (?, ?, 'video', ?, ?, NULL, ?, ?, ?, ?, ?)", args: [creativeId, productId, creativeSourceUrl(r), r.duration_sec, ...dproScriptColumns(r, now), user.id, now, now] },
       { sql: "INSERT INTO articles (id, product_id, url, title, body_text, blocks_json, preview_json, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?, ?)", args: [articleId, productId, String(r.lp_url ?? ""), String(r.product_name ?? ""), r.lp_text, previews.get(String(r.id)) ?? null, user.id, now, now] },
       { sql: `INSERT INTO combinations (id, product_id, creative_id, article_id, media, start_date, origin, metrics_source, dpro_ad_id, created_by, created_at, updated_at)
               VALUES (?, ?, ?, ?, ?, ?, 'market', 'dpro', ?, ?, ?, ?)`, args: [combinationId, productId, creativeId, articleId, String(r.media ?? "other"), date, String(r.dpro_ad_id), user.id, now, now] },

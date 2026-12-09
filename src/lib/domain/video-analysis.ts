@@ -17,8 +17,8 @@ export const videoAnalysisSchema = z.object({
   cta: z.string().max(300).default(""),
   scenes: z.array(videoSceneSchema).max(60).default([]),
   transcript: z.string().max(20000).default(""),
-  /** "whisper" when narration came from speech recognition, "frames" when only on-screen text was read. */
-  transcriptSource: z.enum(["whisper", "frames"]),
+  /** "whisper" when narration came from speech recognition, "frames" when only on-screen text was read, "dpro" when it was imported from 動画広告分析Pro. */
+  transcriptSource: z.enum(["whisper", "frames", "dpro"]),
   frameCount: z.number().int().min(0),
   durationSec: z.number().min(0).nullable(),
   model: z.string().max(100),

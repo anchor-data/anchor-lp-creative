@@ -1,10 +1,14 @@
 import { api } from "@/components/client";
 import type { VideoAnalysis } from "@/lib/domain/video-analysis";
+import { youtubeIdFromUrl } from "@/lib/domain/dpro-items";
 import { captureVideo } from "./capture";
 
 export interface VideoSource {
   r2Key?: string | null;
   url?: string | null;
+  /** Narration imported from 動画広告分析Pro. Kept as the transcript and fed to the AI together with the frames. */
+  knownTranscript?: string | null;
+  durationSec?: number | null;
 }
 
 export interface AnalyzedVideo {
@@ -17,6 +21,7 @@ export interface AnalyzedVideo {
 
 /** Same-origin stream for the source (R2 file or proxied URL). */
 export function videoSrc(source: VideoSource): string | null {
+  if (!source.r2Key && youtubeIdFromUrl(source.url)) return source.url ?? null;
   if (source.r2Key) return `/api/files/${source.r2Key}`;
   if (source.url && /^https?:\/\//.test(source.url)) return `/api/creatives/source?url=${encodeURIComponent(source.url)}`;
   return null;
@@ -54,6 +59,21 @@ async function assertReachable(src: string): Promise<void> {
   throw new Error(message);
 }
 
+/** YouTube's own preview frames (at 25/50/75% of the video). Its video file cannot be downloaded, so only these can be read. */
+async function youtubeFrames(id: string, durationSec: number | null): Promise<{ t: number; blob: Blob }[]> {
+  const total = durationSec && durationSec > 0 ? durationSec : 30;
+  const frames: { t: number; blob: Blob }[] = [];
+  for (const [name, ratio] of [["hq1", 0.25], ["hq2", 0.5], ["hq3", 0.75]] as const) {
+    try {
+      const res = await fetch(`https://img.youtube.com/vi/${id}/${name}.jpg`, { referrerPolicy: "no-referrer" });
+      if (res.ok) frames.push({ t: Math.round(total * ratio * 10) / 10, blob: await res.blob() });
+    } catch {
+      /* skip this frame */
+    }
+  }
+  return frames;
+}
+
 export interface RunVideoAnalysisOptions {
   mainCopy?: string | null;
   productName?: string | null;
@@ -66,14 +86,17 @@ export async function runVideoAnalysis(source: VideoSource, opts: RunVideoAnalys
   if (!src) throw new Error("動画のファイルかURLがありません");
   const onPhase = opts.onPhase ?? (() => undefined);
   onPhase({ kind: "capture", ratio: 0 });
-  await assertReachable(src);
-  const cap = await captureVideo(src, { onProgress: (ratio) => onPhase({ kind: "capture", ratio }) });
+  const ytId = source.r2Key ? null : youtubeIdFromUrl(source.url);
+  if (!ytId) await assertReachable(src);
+  const cap = ytId
+    ? { frames: await youtubeFrames(ytId, source.durationSec ?? null), audio: null as Blob | null, durationSec: source.durationSec ?? 0, width: 0, height: 0 }
+    : await captureVideo(src, { onProgress: (ratio) => onPhase({ kind: "capture", ratio }) });
   if (cap.frames.length === 0) throw new Error("動画のフレームを取得できませんでした");
   onPhase({ kind: "upload" });
   const poster = cap.frames.find((f) => f.t >= 1) ?? cap.frames[0];
   const thumbnailKey = await uploadThumb(poster.blob);
   const fd = new FormData();
-  fd.set("meta", JSON.stringify({ times: cap.frames.map((f) => f.t), durationSec: cap.durationSec || null, mainCopy: opts.mainCopy || null, productName: opts.productName || null }));
+  fd.set("meta", JSON.stringify({ times: cap.frames.map((f) => f.t), durationSec: cap.durationSec || null, mainCopy: opts.mainCopy || null, productName: opts.productName || null, transcript: source.knownTranscript || null }));
   cap.frames.forEach((f, i) => fd.set(`frame${i}`, new File([f.blob], `f${i}.jpg`, { type: "image/jpeg" })));
   if (cap.audio) fd.set("audio", new File([cap.audio], "audio.wav", { type: "audio/wav" }));
   onPhase({ kind: "analyze" });

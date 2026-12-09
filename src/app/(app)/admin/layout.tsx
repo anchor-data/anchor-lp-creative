@@ -6,6 +6,7 @@ const LINKS = [
   { href: "/admin/tags", label: "タグ" },
   { href: "/admin/users", label: "ユーザーと権限" },
   { href: "/admin/integrations", label: "連携とジョブ" },
+  { href: "/admin/dpro-conditions", label: "動画広告分析Proの条件" },
   { href: "/admin/weights", label: "推薦の重み" },
   { href: "/admin/audit", label: "監査ログ" },
 ];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildInsightTable, buildAvoidList, parseAxisPlans, checkRetryFeedback, type RefSummary } from "./gen-context";
+import { buildInsightTable, buildAvoidList, parseAxisPlans, checkRetryFeedback, parseTranslations, formatTranslations, type RefSummary } from "./gen-context";
 import type { Plan } from "./plan";
 
 const ref = (over: Partial<RefSummary> = {}): RefSummary => ({
@@ -99,5 +99,40 @@ describe("checkRetryFeedback", () => {
     const fb = checkRetryFeedback(plan({ expression: [], similarity: [{ text: "朝のすっきり", combinationId: "c2", score: 0.95 }] }));
     expect(fb).toContain("朝のすっきり");
     expect(fb).toContain("c2");
+  });
+});
+
+describe("parseTranslations", () => {
+  const ids = new Set(["c1", "c2"]);
+
+  it("keeps entries for known cases with both why and apply", () => {
+    const items = parseTranslations({ items: [{ fromId: "c1", why: "冒頭の共感", apply: "朝の不調から入る" }] }, ids);
+    expect(items).toEqual([{ fromId: "c1", why: "冒頭の共感", apply: "朝の不調から入る" }]);
+  });
+
+  it("drops unknown ids and entries missing why or apply", () => {
+    const items = parseTranslations({ items: [{ fromId: "zzz", why: "a", apply: "b" }, { fromId: "c2", why: "", apply: "b" }, { fromId: "c2", why: "a" }, "x"] }, ids);
+    expect(items).toEqual([]);
+  });
+
+  it("returns [] for malformed input and caps long text and item count", () => {
+    expect(parseTranslations(null, ids)).toEqual([]);
+    expect(parseTranslations({ items: "x" }, ids)).toEqual([]);
+    const long = "あ".repeat(500);
+    const many = Array.from({ length: 6 }, () => ({ fromId: "c1", why: long, apply: long }));
+    const items = parseTranslations({ items: many }, ids);
+    expect(items).toHaveLength(3);
+    expect(items[0].why.length).toBeLessThanOrEqual(200);
+    expect(items[0].apply.length).toBeLessThanOrEqual(200);
+  });
+});
+
+describe("formatTranslations", () => {
+  it("renders why and apply per case, empty string for none", () => {
+    expect(formatTranslations([])).toBe("");
+    const text = formatTranslations([{ fromId: "c1", why: "冒頭の共感", apply: "朝の不調から入る" }]);
+    expect(text).toContain("c1");
+    expect(text).toContain("冒頭の共感");
+    expect(text).toContain("朝の不調から入る");
   });
 });

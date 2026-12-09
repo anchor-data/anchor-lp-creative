@@ -6,12 +6,12 @@ import { getRawClient } from "../db/client";
 import { getEnv } from "../env";
 import { ApiError, forbidden, notFound } from "../http";
 import type { CurrentUser } from "../auth";
-import { claude, extractJson, material, MATERIAL_RULE } from "./ai";
+import { claude, extractJson, lightJson, material, MATERIAL_RULE } from "./ai";
 import { logAiUsage } from "./ai-usage";
 import { loadNgDictionary } from "./combination-detail";
 import { checkExpressions } from "@/lib/domain/expressions";
 import { bigramSimilarity } from "@/lib/domain/text-sim";
-import { buildAvoidList, buildInsightTable, checkRetryFeedback, parseAxisPlans, type AxisPlan } from "@/lib/domain/gen-context";
+import { buildAvoidList, buildInsightTable, checkRetryFeedback, formatTranslations, parseAxisPlans, parseTranslations, type AxisPlan, type Translation } from "@/lib/domain/gen-context";
 import { ARTICLE_BLOCK_TYPES, mediaLabel } from "@/lib/domain/constants";
 import { planSchema, PART_LABEL, type GenOptions, type Plan, type ProductInput, type RegenerateTarget } from "@/lib/domain/plan";
 
@@ -190,6 +190,27 @@ async function decideAxes(base: string, count: number, refIds: ReadonlySet<strin
   return axes;
 }
 
+/**
+ * 2段階目の前処理: 軸の由来になった事例が「なぜ当たったか」を、この商材での使い方に置き換える。
+ * 失敗しても本生成は続けられるので、空で返す（ログは残す）。
+ */
+async function translateWinFactors(base: string, plan: AxisPlan, refIds: ReadonlySet<string>): Promise<Translation[]> {
+  if (plan.basedOn.length === 0) return [];
+  const role = plan.kind === "inherit" ? "勝因を転用する" : "型と対比させる";
+  try {
+    const raw = await lightJson(
+      `あなたは広告クリエイティブの分析担当です。${MATERIAL_RULE}\n事例の勝因を読み取り、この商材のターゲット・強みに置き換えた使い方を考えます。事例の言葉は引用せず、型（訴求の構造・フック・構成）だけを扱ってください。JSONだけを出力してください。`,
+      `${base}\n\n## 指示\n訴求軸「${plan.axis}」は参照事例（${plan.basedOn.join("・")}）の${role}ものです。各事例について、なぜ当たった（または外れた）か（why）と、この商材ではどう使うか（apply）を、それぞれ100字以内で書いてください。\n{"items": [{"fromId": "事例id", "why": "…", "apply": "…"}]} だけを出力してください。`,
+      2000,
+      "generation-translate",
+    );
+    return parseTranslations(raw, refIds);
+  } catch (err) {
+    console.error(JSON.stringify({ level: "warn", msg: "win-factor translation failed", axis: plan.axis, error: err instanceof Error ? err.message : String(err) }));
+    return [];
+  }
+}
+
 interface StreamResult {
   text: string;
   inputTokens: number;
@@ -332,11 +353,16 @@ export async function generate(user: CurrentUser, req: GenerateRequest, emit: (e
   let model = getEnv().CLAUDE_MODEL_MAIN;
   const kindText = req.options.kind === "both" ? "バナー案と動画案の両方" : req.options.kind === "banner" ? "バナー案のみ（videoは省く）" : "動画案のみ（bannerは省く）";
 
+  const translationsByAxis: Translation[][] = axisPlans.map(() => []);
   const plans = await Promise.all(
-    axisPlans.map(async ({ axis, kind, basedOn }, index): Promise<Plan | null> => {
+    axisPlans.map(async (axisPlan, index): Promise<Plan | null> => {
+      const { axis, kind, basedOn } = axisPlan;
       const start = () => emit({ event: "plan-start", data: { index, axis } });
       start();
-      const origin = kind === "new" ? "この軸は事例に無い新しい仮説です。" : `この軸は参照事例（${basedOn.join("・")}）の${kind === "inherit" ? "勝因を転用する" : "型と対比させる"}ものです。rationale.inheritedにその事例idと引き継いだ要素を必ず書いてください。`;
+      const translations = await translateWinFactors(base, axisPlan, refIdSet);
+      translationsByAxis[index] = translations;
+      const insight = formatTranslations(translations);
+      const origin = kind === "new" ? "この軸は事例に無い新しい仮説です。" : `この軸は参照事例（${basedOn.join("・")}）の${kind === "inherit" ? "勝因を転用する" : "型と対比させる"}ものです。rationale.inheritedにその事例idと引き継いだ要素を必ず書いてください。${insight ? `\n勝因の翻訳（この軸の根拠。これに沿って作ってください）:\n${insight}\n` : ""}`;
       const instruction = `訴求軸「${axis}」で、${kindText}と記事LP案をセットで1案作ってください。${origin}動画の尺は${req.options.durationSec}秒${req.options.tone ? `、トンマナは「${req.options.tone}」` : ""}です。次の形のJSONだけを出力してください:\n${outputShape(req.options)}`;
       try {
         const produced = await producePlan(base, instruction, ctx, start, (text) => emit({ event: "plan-delta", data: { index, text } }));
@@ -357,7 +383,7 @@ export async function generate(user: CurrentUser, req: GenerateRequest, emit: (e
   const statements: InStatement[] = [
     {
       sql: "INSERT INTO generations (id, product_id, input_json, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
-      args: [generationId, req.product.productId ?? null, JSON.stringify({ product: req.product, options: req.options, axes, axisPlans }), user.id, now],
+      args: [generationId, req.product.productId ?? null, JSON.stringify({ product: req.product, options: req.options, axes, axisPlans, translations: translationsByAxis }), user.id, now],
     },
     {
       sql: `INSERT INTO generation_versions (id, generation_id, version_no, plans_json, win_playbook_id, avoid_playbook_id, model, prompt_version, input_tokens, output_tokens, created_by, created_at)
@@ -377,7 +403,7 @@ export interface GenerationView {
   id: string;
   createdBy: string;
   createdAt: string;
-  input: { product: ProductInput; options: GenOptions; axes: string[] };
+  input: { product: ProductInput; options: GenOptions; axes: string[]; translations?: Translation[][] };
   versions: { id: string; versionNo: number; plans: (Plan | null)[]; model: string | null; createdAt: string; inputTokens: number | null; outputTokens: number | null }[];
   refs: { combinationId: string; title: string; origin: string }[];
   linkedCombinations: { id: string; judge: string | null }[];
@@ -482,7 +508,8 @@ export async function regenerate(user: CurrentUser, id: string, planIndex: numbe
 
   let instruction: string;
   if (target.kind === "whole" || !current) {
-    instruction = `訴求軸「${axis}」で、記事LP案を含むセットを1案作ってください。動画の尺は${g.input.options.durationSec}秒です。次の形のJSONだけを出力してください:\n${outputShape(g.input.options)}`;
+    const insight = formatTranslations(g.input.translations?.[planIndex] ?? []);
+    instruction = `訴求軸「${axis}」で、記事LP案を含むセットを1案作ってください。${insight ? `\n勝因の翻訳（この軸の根拠。これに沿って作ってください）:\n${insight}\n` : ""}動画の尺は${g.input.options.durationSec}秒です。次の形のJSONだけを出力してください:\n${outputShape(g.input.options)}`;
   } else {
     const part = target.kind === "block" ? `${PART_LABEL.block}（blocksの${target.index + 1}番目）` : PART_LABEL[target.kind];
     instruction = `次の案のうち「${part}」だけを作り直し、それ以外は変えずに、案全体を同じ形のJSONで出力してください。\n現在の案:\n${JSON.stringify(current)}`;

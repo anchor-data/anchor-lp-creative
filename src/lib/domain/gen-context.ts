@@ -90,3 +90,39 @@ export function checkRetryFeedback(plan: Plan): string | null {
   }
   return `前回の案に問題がありました。\n${parts.join("\n")}\nそれ以外の部分は活かして、同じJSONの形で出力し直してください。`;
 }
+
+/** 事例の勝因を、この商材に置き換えた1件分のメモ. */
+export interface Translation {
+  fromId: string;
+  /** その事例がなぜ当たったか. */
+  why: string;
+  /** この商材ではどう使うか. */
+  apply: string;
+}
+
+const TRANSLATION_MAX_ITEMS = 3;
+const TRANSLATION_MAX_CHARS = 200;
+
+/** 勝因の翻訳を検証する. 参照事例に無いid・片方が空の項目は捨て、長さと件数を抑える. */
+export function parseTranslations(raw: unknown, refIds: ReadonlySet<string>): Translation[] {
+  const items = (raw as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return [];
+  const out: Translation[] = [];
+  for (const item of items) {
+    const o = item as { fromId?: unknown; why?: unknown; apply?: unknown } | null;
+    if (typeof o !== "object" || o === null) continue;
+    const fromId = String(o.fromId ?? "");
+    const why = String(o.why ?? "").trim().slice(0, TRANSLATION_MAX_CHARS);
+    const apply = String(o.apply ?? "").trim().slice(0, TRANSLATION_MAX_CHARS);
+    if (!refIds.has(fromId) || !why || !apply) continue;
+    out.push({ fromId, why, apply });
+    if (out.length >= TRANSLATION_MAX_ITEMS) break;
+  }
+  return out;
+}
+
+/** 本生成の指示に添える形にする. なければ空文字. */
+export function formatTranslations(items: readonly Translation[]): string {
+  if (items.length === 0) return "";
+  return items.map((t) => `- 事例${t.fromId}：なぜ当たったか＝${t.why}／この商材での使い方＝${t.apply}`).join("\n");
+}

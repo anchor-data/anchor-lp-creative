@@ -46,6 +46,8 @@ export function GenerateWorkspace({ categories, refId, initial, canLink }: { cat
   const [tab, setTab] = useState(0);
   const [busy, setBusy] = useState(false);
   const [productQuery, setProductQuery] = useState("");
+  /** 呼び出した商材の名前（入力欄に表示する）。 */
+  const [pickedName, setPickedName] = useState(initial?.input.product.productId ? initial.input.product.name : "");
   const [productOpen, setProductOpen] = useState(false);
   const [productHits, setProductHits] = useState<{ id: string; name: string; categoryId: string; categoryName: string; target: string; usp: string | null; offer: string | null }[] | null>(null); // null = 初回の取得中
   const abort = useRef<AbortController | null>(null);
@@ -96,10 +98,11 @@ export function GenerateWorkspace({ categories, refId, initial, canLink }: { cat
   useEffect(() => {
     if (!refId || initial || autoStarted.current) return;
     autoStarted.current = true;
-    api<{ category: { id: string }; product: { name: string; targetGender: string | null; targetAge: string | null; targetPain: string | null; usp: string | null; offer: string | null } }>(`/api/combinations/${refId}`)
+    api<{ category: { id: string }; product: { id: string; name: string; targetGender: string | null; targetAge: string | null; targetPain: string | null; usp: string | null; offer: string | null } }>(`/api/combinations/${refId}`)
       .then((d) => {
         const next: ProductInput = {
           ...EMPTY_PRODUCT,
+          productId: d.product.id,
           name: d.product.name,
           categoryId: d.category.id,
           target: [d.product.targetGender, d.product.targetAge, d.product.targetPain].filter(Boolean).join("・"),
@@ -107,6 +110,7 @@ export function GenerateWorkspace({ categories, refId, initial, canLink }: { cat
           offer: d.product.offer ?? "",
         };
         setProduct(next);
+        setPickedName(d.product.name);
         return findRecs(next);
       })
       .catch(() => undefined);
@@ -214,7 +218,7 @@ export function GenerateWorkspace({ categories, refId, initial, canLink }: { cat
         <div className="relative">
           <Input
             placeholder="登録済み商材から呼び出す"
-            value={productQuery}
+            value={productOpen ? productQuery : productQuery || pickedName}
             onChange={(e) => setProductQuery(e.target.value)}
             onFocus={() => setProductOpen(true)}
             onClick={() => setProductOpen(true)}
@@ -242,6 +246,7 @@ export function GenerateWorkspace({ categories, refId, initial, canLink }: { cat
                       onClick={() => {
                         set({ productId: h.id, name: h.name, categoryId: h.categoryId, target: h.target || product.target, usp: h.usp ?? product.usp, offer: h.offer ?? product.offer });
                         setProductQuery("");
+                        setPickedName(h.name);
                         setProductOpen(false);
                       }}
                     >

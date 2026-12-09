@@ -62,8 +62,8 @@ export function GenerateWorkspace({ categories, refId, initial, canLink }: { cat
     return () => clearTimeout(t);
   }, [productQuery, productOpen]);
 
-  const findRecs = async () => {
-    const parsed = productInputSchema.safeParse(product);
+  const findRecs = async (override?: ProductInput) => {
+    const parsed = productInputSchema.safeParse(override ?? product);
     if (!parsed.success) {
       setErrors(Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])));
       return;
@@ -90,6 +90,28 @@ export function GenerateWorkspace({ categories, refId, initial, canLink }: { cat
       setLoadingRecs(false);
     }
   };
+
+  // 「この組み合わせを参考に生成」から来たときは、その商材情報を入れて参考事例を探し、その事例を選んだ状態にする。
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!refId || initial || autoStarted.current) return;
+    autoStarted.current = true;
+    api<{ category: { id: string }; product: { name: string; targetGender: string | null; targetAge: string | null; targetPain: string | null; usp: string | null; offer: string | null } }>(`/api/combinations/${refId}`)
+      .then((d) => {
+        const next: ProductInput = {
+          ...EMPTY_PRODUCT,
+          name: d.product.name,
+          categoryId: d.category.id,
+          target: [d.product.targetGender, d.product.targetAge, d.product.targetPain].filter(Boolean).join("・"),
+          usp: d.product.usp ?? "",
+          offer: d.product.offer ?? "",
+        };
+        setProduct(next);
+        return findRecs(next);
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 初回の1回だけ実行する
+  }, [refId]);
 
   const handleEvent = (e: SseEvent) => {
     const d = e.data as Record<string, unknown>;
@@ -247,7 +269,7 @@ export function GenerateWorkspace({ categories, refId, initial, canLink }: { cat
         <Field label="価格・オファー"><Input value={product.offer} onChange={(e) => set({ offer: e.target.value })} placeholder="初回980円・定期縛りなし" /></Field>
         <Field label="使えない表現"><Textarea value={product.ngWords} onChange={(e) => set({ ngWords: e.target.value })} rows={2} placeholder="「痩せる」「治る」など効能をうたう表現" /></Field>
         <Field label="参考資料（テキスト）" hint="商品資料などの本文を貼り付け"><Textarea value={product.referenceText} onChange={(e) => set({ referenceText: e.target.value })} rows={2} /></Field>
-        <Button onClick={findRecs} disabled={loadingRecs}>{loadingRecs ? "探しています…" : "似た当たり事例を探す"}</Button>
+        <Button onClick={() => void findRecs()} disabled={loadingRecs}>{loadingRecs ? "探しています…" : "似た当たり事例を探す"}</Button>
       </section>
 
       {/* 2. 参照するもの */}

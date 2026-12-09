@@ -299,6 +299,9 @@ export const dproIngestSchema = z.object({
     z.object({
       dproAdId: z.string().min(1),
       categoryId: z.string().optional(),
+      conditionId: z.string().optional(),
+      thumbnailUrl: z.string().url().optional(),
+      aspect: z.string().max(50).optional(),
       advertiser: z.string().optional(),
       productName: z.string().optional(),
       media: z.string().optional(),
@@ -331,9 +334,9 @@ export async function ingestDproCandidates(input: z.infer<typeof dproIngestSchem
     } else {
       inserted++;
       statements.push({
-        sql: `INSERT INTO dpro_candidates (id, dpro_ad_id, category_id, advertiser, product_name, media, ad_text, narration, duration_sec, est_spend, delivery_days, views, lp_url, lp_text, dpro_detail_url, ai_tags_json, first_seen_date, last_seen_date, raw_json, fetched_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        args: [ulid(), it.dproAdId, it.categoryId ?? null, it.advertiser ?? null, it.productName ?? null, it.media ?? null, it.adText ?? null, it.narration ?? null, it.durationSec ?? null, it.estSpend ?? null, it.deliveryDays ?? null, it.views ?? null, it.lpUrl ?? null, it.lpText ?? null, it.detailUrl ?? null, JSON.stringify(it.tags ?? []), now.slice(0, 10), now.slice(0, 10), JSON.stringify(it), now],
+        sql: `INSERT INTO dpro_candidates (id, dpro_ad_id, condition_id, category_id, thumbnail_url, aspect, advertiser, product_name, media, ad_text, narration, duration_sec, est_spend, delivery_days, views, lp_url, lp_text, dpro_detail_url, ai_tags_json, first_seen_date, last_seen_date, raw_json, fetched_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [ulid(), it.dproAdId, it.conditionId ?? null, it.categoryId ?? null, it.thumbnailUrl ?? null, it.aspect ?? null, it.advertiser ?? null, it.productName ?? null, it.media ?? null, it.adText ?? null, it.narration ?? null, it.durationSec ?? null, it.estSpend ?? null, it.deliveryDays ?? null, it.views ?? null, it.lpUrl ?? null, it.lpText ?? null, it.detailUrl ?? null, JSON.stringify(it.tags ?? []), now.slice(0, 10), now.slice(0, 10), JSON.stringify(it), now],
       });
     }
   }

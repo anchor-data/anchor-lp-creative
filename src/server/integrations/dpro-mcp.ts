@@ -1,5 +1,6 @@
 import "server-only";
 import { getRawClient } from "../db/client";
+import { jstToday } from "@/lib/format";
 import { DPRO_MCP_URL, getDproAccessToken } from "./dpro-oauth";
 
 // Minimal MCP client (Streamable HTTP, JSON-RPC 2.0) for 動画広告分析Pro. Stateless per use:
@@ -21,11 +22,19 @@ interface RpcResponse {
   error?: { code: number; message: string };
 }
 
-async function recordCall(): Promise<void> {
-  const t = new Date().toISOString();
-  await getRawClient().execute({
+/** DPro counts tool calls per user per JST day (1,000 on a normal contract, 30 on the trial). */
+const DAILY_TOOL_CALL_LIMIT = 1000;
+
+export class DproRateLimitError extends DproMcpError {}
+
+async function reserveToolCall(): Promise<void> {
+  const client = getRawClient();
+  const date = jstToday();
+  const used = Number((await client.execute({ sql: "SELECT SUM(count) n FROM api_usage WHERE provider = 'dpro' AND date = ?", args: [date] })).rows[0]?.n ?? 0);
+  if (used >= DAILY_TOOL_CALL_LIMIT) throw new DproRateLimitError(`動画広告分析Proの1日の利用上限（${DAILY_TOOL_CALL_LIMIT}回）に達しました`);
+  await client.execute({
     sql: "INSERT INTO api_usage (provider, date, minute, count) VALUES ('dpro', ?, ?, 1) ON CONFLICT (provider, date, minute) DO UPDATE SET count = count + 1",
-    args: [t.slice(0, 10), t.slice(11, 16)],
+    args: [date, new Date().toISOString().slice(11, 16)],
   });
 }
 
@@ -53,7 +62,6 @@ export class DproMcpClient {
   private ready = false;
 
   private async post(body: unknown, expectId?: number, retried = false): Promise<RpcResponse | null> {
-    await recordCall();
     const res = await fetch(DPRO_MCP_URL, {
       method: "POST",
       headers: {
@@ -102,6 +110,7 @@ export class DproMcpClient {
 
   /** Calls a tool and returns its structured content, else the JSON found in its text content. */
   async callTool(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    await reserveToolCall();
     const r = (await this.request("tools/call", { name, arguments: args })) as {
       isError?: boolean;
       structuredContent?: unknown;

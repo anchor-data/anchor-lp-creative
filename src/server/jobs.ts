@@ -7,6 +7,8 @@ import { extractCandidates, recomputeJudgments } from "./services/judging";
 import { sweepMissingEmbeddings } from "./services/embeddings";
 import { deleteFiles } from "./services/files";
 import { syncMaster, syncOwnResults } from "./sb-sync";
+import { syncDproCandidates } from "./dpro-sync";
+import { DproNotConnectedError } from "./integrations/dpro-oauth";
 import { getSquadBeyondClient, SbAuthError, SbNotConfiguredError, type SquadBeyondClient } from "./integrations/squad-beyond";
 
 // Batch jobs (spec ch.7). Every job is idempotent and recorded in job_runs.
@@ -15,6 +17,7 @@ export const JOBS = {
   "J-02": "Squad beyondのマスタ同期（手動）",
   "J-03": "自社実績の配信データ同期（直近7日）",
   "J-05": "自社実績の過去分の一括取り込み（90日）",
+  "J-06": "動画広告分析Proの候補取り込み（手動）",
   "J-07": "当たり判定の再計算",
   "J-08": "登録候補の抽出（手動）",
   "J-09": "埋め込みの作成（漏れ拾い）",
@@ -79,6 +82,8 @@ export async function runJob(job: JobId, targetDate?: string): Promise<{ status:
     await client.execute({ sql: "UPDATE job_runs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?", args: [message.slice(0, 2000), new Date().toISOString(), id] });
     if (err instanceof SbAuthError) {
       await notify("Squad beyondのログインが切れています。6:30までにログインしてください（復旧後はA-06から取得漏れの補完を実行できます）");
+    } else if (err instanceof DproNotConnectedError) {
+      await notify("動画広告分析Proに接続されていません。A-06の「接続する」から認可してください");
     } else if (!(err instanceof SbNotConfiguredError)) {
       await notify(`【${job} ${JOBS[job]}】失敗しました（対象日 ${date}）: ${message.slice(0, 300)}`);
     }
@@ -101,6 +106,8 @@ async function execute(job: JobId, date: string): Promise<JobResult> {
       return syncOwnResults(getSquadBeyondClient(), date, OWN_SYNC_DAYS);
     case "J-05":
       return syncOwnResults(getSquadBeyondClient(), date, BACKFILL_DAYS);
+    case "J-06":
+      return syncDproCandidates().then((r) => ({ items: r.items, partialFailures: r.partialFailures }));
     case "J-07": {
       const r = await recomputeJudgments();
       return { items: r.total };

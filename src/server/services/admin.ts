@@ -8,6 +8,7 @@ import type { CurrentUser } from "../auth";
 import { METRIC_KEYS, type JudgeRule } from "@/lib/domain/judge";
 import { DEFAULT_REC_WEIGHTS, type RecWeights } from "@/lib/domain/recommend";
 import { wouldRemoveLastAdmin } from "@/lib/domain/permissions";
+import { jstToday } from "@/lib/format";
 import { loadCriteria, previewCriteriaChange, recomputeJudgments, type CategoryCriteria } from "./judging";
 
 const now = (): string => new Date().toISOString();
@@ -240,7 +241,7 @@ export async function integrationStatus(): Promise<{
   const [expiry, sbUsage, dproUsage, health] = await Promise.all([
     client.execute("SELECT value_json FROM settings WHERE key = 'sb_key_expiry'"),
     client.execute({ sql: "SELECT SUM(count) n FROM api_usage WHERE provider = 'squadbeyond' AND date = ?", args: [today] }),
-    client.execute({ sql: "SELECT SUM(count) n FROM api_usage WHERE provider = 'dpro' AND date = ?", args: [today] }),
+    client.execute({ sql: "SELECT SUM(count) n FROM api_usage WHERE provider = 'dpro' AND date = ?", args: [jstToday()] }),
     client.execute("SELECT status, started_at, error FROM job_runs WHERE job = 'J-01' ORDER BY started_at DESC LIMIT 1"),
   ]);
   const expiresOn = expiry.rows[0] ? (JSON.parse(String(expiry.rows[0].value_json)) as { expiresOn?: string }).expiresOn ?? null : null;
